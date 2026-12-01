@@ -316,7 +316,7 @@
 // Gesture rows shared by the settings sheet and the navigation category, so
 // the two pages can never drift apart again.
 - (void)gestureSettingsInStack:(UIStackView *)s {
-    [self section:@"手势" sub:@"全部手势就这四种；下面只调转盘：应用数、大小、图标、黄弧。" in:s];
+    [self section:@"手势" sub:@"全部手势就这四种；下面先定向内滑出不出转盘，再调转盘的应用数、大小、图标、黄弧。" in:s];
     NSArray *legend=@[
         @[@"hand.tap",@"轻点",@"进后台"],
         @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
@@ -328,6 +328,9 @@
     UIView *legendCard=FMCreateGroupedCard(legendRows,16);
     if(legendCard) [s addArrangedSubview:legendCard];
 
+    // 1.1.1: on = an inward swipe builds no ring and goes home on release.
+    // Off = the 1.1.0 behaviour, unchanged.
+    [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
     [self settingWheelSizeRow:s];
@@ -880,12 +883,14 @@
         case 42:key=@"audioSceneGuardEnabled";break;
         case 36:key=@"hideOrbLandscape";break;
         case 37:key=@"orbHidden";break;
+        case 45:key=@"wheelDirectHome";break;
         case 4:key=AppPref();break;
         default:return;
     }
     SetPref(key,@(sw.isOn));
     if(sw.tag==28) [[LCOrbitKeepAlive shared] refreshConfiguration];
     if(sw.tag==36||sw.tag==37) [self draw];
+    if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
     if(sw.tag==24) {
         FMLog(@"lock-ban-right-landscape",sw.isOn?@"on":@"off");
     }

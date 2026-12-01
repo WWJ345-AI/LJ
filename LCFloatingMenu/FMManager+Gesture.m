@@ -1,5 +1,7 @@
 // FMManager+Gesture.m — 手势：面板拖动、水滴拉出、把手长按、长按滚动选择（scrub）、应用长按、排序拖拽。
-// 纯搬家文件：方法体与 1.0.94 完全一致，实例变量和方法声明见 FMInternal.h。
+// 1.1.1 起 pan: 里的向内滑判定改过：18 点再判、竖直 ≥ 横向×2.75 才算挪微珠、
+// “向内滑直接回桌面”开关（wheelDirectHome）开着时不建转盘直接回桌面；其余方法体与 1.0.94 一致。
+// 实例变量和方法声明见 FMInternal.h。
 #import "FMInternal.h"
 
 @implementation FMManager (Gesture)
@@ -203,9 +205,13 @@
             // pull toward the centre, opens the wheel. Before, a pull whose vertical
             // part happened to cross the threshold first was taken as a move, which
             // is why an inward swipe sometimes dragged the bead instead.
-            if(MAX(horizontalDist,verticalDist) < 14) return;
+            // 1.1.1: the decision waits for 18 points (one or two more samples, so a
+            // finger that rolls vertically at the start no longer decides it) and only
+            // a drag steeper than about 70 degrees (vertical >= horizontal*2.75) moves
+            // the bead. The old 14 points / 1.4 took a 55 degree diagonal as a move.
+            if(MAX(horizontalDist,verticalDist) < 18) return;
             _panPending=NO;
-            if(verticalDist > horizontalDist*1.4) {
+            if(verticalDist > horizontalDist*2.75) {
                 _panIsRepositioning=YES;
                 _suppressToggleAt=CACurrentMediaTime()+.35;
             } else {
@@ -217,7 +223,9 @@
             // Pulling inward grows a half ring of app icons out of the bead and
             // the finger never leaves the screen. The ring radius comes from the
             // settings; icons, spacing and the desktop strip follow it.
-            if(!_wheelActive && horizontalDist >= 14) {
+            // 1.1.1: with "向内滑直接回桌面" on, no ring is built at all; the
+            // release below goes home straight away.
+            if(!_wheelActive && horizontalDist >= 14 && !BoolPref(@"wheelDirectHome",NO)) {
                 _wheelItems = [self wheelItems];
                 if(_wheelItems.count > 0) {
                     _wheelActive = YES;
@@ -367,9 +375,16 @@
                 }
                 return;
             }
-            // The wheel never opened (no items, or the feature is off): a sideways
-            // swipe belongs to the wheel only and must not fall through to the old
-            // home/background distance thresholds.
+            // The wheel never opened (no items, the feature is off, or the user chose
+            // to go home straight away): a sideways swipe belongs to the wheel only and
+            // must not fall through to the old home/background distance thresholds.
+            // Direct home needs the same 14 points inward the ring needed, so a
+            // sideways wobble that never reached it still only buzzes.
+            if(BoolPref(@"wheelDirectHome",NO) && tapDX>=14) {
+                FMLog(@"edge-swipe",@"direct-home");
+                [self goHomeSwipe];
+                return;
+            }
             FMHaptic(UIImpactFeedbackStyleLight,.4);
             [self scheduleOrbFade];
             return;
