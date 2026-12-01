@@ -241,12 +241,12 @@
         [self spacer:s size:20];
         [self perAppPage:s];
     } else {
-        [self section:@"分开查看日志" sub:nil in:s];
-        [self addRow:[self rowForTitle:@"微珠运行日志" icon:@"doc.text.magnifyingglass" height:54 action:@selector(openMenuLogs)] height:54 to:s];
-        [self addRow:[self rowForTitle:@"Tweak 加载日志" icon:@"externaldrive.badge.checkmark" height:54 action:@selector(openTweakLogs)] height:54 to:s];
-        UILabel *hint=[self label:@"两类日志分别查看、刷新、导出和清空。Tweak 日志为已加载状态审计，无法回溯插件启动前的系统 NSLog。" size:12 weight:UIFontWeightRegular];
-        hint.textColor=FMThemeColor(FMColorSecondary);
-        [s addArrangedSubview:hint];
+        // 1.1.2: the two log-viewer pages went away in 1.1.0, but these rows still
+        // pointed at their (deleted) actions, so a tap was an unrecognized selector.
+        // The page now offers the same two actions as the home page's 诊断 block.
+        [self section:@"诊断日志" sub:@"导出当前运行日志，或清空。" in:s];
+        [self addRow:[self rowForTitle:@"导出诊断日志" icon:@"square.and.arrow.up" height:44 action:@selector(exportLogs)] height:44 to:s];
+        [self addRow:[self rowForTitle:@"清空日志" icon:@"trash" height:44 action:@selector(clearLogs)] height:44 to:s];
     }
 }
 - (void)openDIY { [self openSettings]; }
