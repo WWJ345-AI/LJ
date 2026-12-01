@@ -327,6 +327,11 @@
     // 1.1.1: on = an inward swipe builds no ring and goes home on release.
     // Off = the 1.1.0 behaviour, unchanged.
     [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
+    // 1.1.5: how long the bead must be held before the buzz, and before a release
+    // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
+    // so nothing changes until the thumb moves.
+    [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
+                          format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
     [self settingWheelSizeRow:s];
@@ -447,6 +452,7 @@
     if(tag==43) return [NSString stringWithFormat:@"离圈 %.0f 点",value];
     if(tag==44) return [self wheelIconSizeText:value];
     if(tag==39) return [NSString stringWithFormat:@"%.0f 个",value];
+    if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag {
@@ -455,12 +461,14 @@
     if(tag==43) return @"wheelArcGap";
     if(tag==44) return @"wheelIconSize";
     if(tag==29) return @"keepAliveMinutes";
+    if(tag==46) return @"holdOpenSeconds";
     return nil;
 }
 - (void)valueSliderChanged:(UISlider*)slider {
     NSString *key=[self valueSliderKeyForTag:slider.tag];
     if(!key) return;
-    CGFloat value=round(slider.value);
+    // 1.1.5: the hold-length slider steps in 0.05 s; the others stay whole points.
+    CGFloat value=slider.tag==46 ? round(slider.value*20)/20 : round(slider.value);
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];
@@ -479,7 +487,7 @@
     }
     SetPref(key,@(value));
     if(slider.tag==29) [[LCOrbitKeepAlive shared] refreshConfiguration];
-    FMLog(@"gesture-setting",[NSString stringWithFormat:@"%@=%.1f",key,value]);
+    FMLog(@"gesture-setting",[NSString stringWithFormat:(slider.tag==46?@"%@=%.2f":@"%@=%.1f"),key,value]);
 }
 - (void)note:(NSString *)text in:(UIStackView *)stack {
     UILabel *description=[self label:text size:12 weight:UIFontWeightRegular];

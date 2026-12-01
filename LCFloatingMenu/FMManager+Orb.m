@@ -280,7 +280,7 @@
     if(fabs((double)_panMaxInwardDist)>=40) { FMLog(@"gesture",@"hold-cancel-pull"); [self stopHoldWatch]; return; }
     if(_holdReady) { [self stopHoldWatch]; return; }
     NSTimeInterval held=CACurrentMediaTime()-_orbTouchAt;
-    if(held<FMHoldOpenSeconds) return;
+    if(held<FMHoldOpenSeconds()) return;
     // Long enough under the finger: buzz now, open the page on release.
     _holdReady=YES;
     _holdBuzzAt=CACurrentMediaTime();

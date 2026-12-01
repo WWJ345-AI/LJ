@@ -35,12 +35,14 @@
 #endif
 
 // 版本号只在这里改；build\build-win.ps1 会读它命名输出目录。提交号由脚本从 git 自动嵌入。
-#define FM_MENU_VERSION @"1.1.4"
+#define FM_MENU_VERSION @"1.1.5"
 #ifndef FM_BUILD_COMMIT
 #define FM_BUILD_COMMIT @"unknown"
 #endif
 
-extern NSTimeInterval const FMHoldOpenSeconds;
+// 1.1.5: hold length comes from the "长按时长" slider (holdOpenSeconds); this
+// reads it fresh each call. Always within 0.10–2.00 s, default 0.35.
+extern NSTimeInterval FMHoldOpenSeconds(void);
 extern NSString *const FMWheelHomePayload;
 extern NSString *FMCommitSummary(void);
 extern UIColor *RGBA(CGFloat r,CGFloat g,CGFloat b,CGFloat a);

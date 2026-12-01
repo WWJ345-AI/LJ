@@ -99,7 +99,7 @@
     // 1.1.3: read first, then clear in one place, so no press time is left behind.
     [self clearOrbPress];
     _pressGeneration++;
-    if((buzz || held>=FMHoldOpenSeconds) && !self.isOpen && !_morphActive && !self.settingsScreen && !_wheelActive) {
+    if((buzz || held>=FMHoldOpenSeconds()) && !self.isOpen && !_morphActive && !self.settingsScreen && !_wheelActive) {
         _suppressToggleAt=CACurrentMediaTime()+3;
         FMLog(@"gesture",[NSString stringWithFormat:@"hold-open %.2fs buzz=%d",held,(int)buzz]);
         if(!buzz) FMHaptic(UIImpactFeedbackStyleHeavy,.9);

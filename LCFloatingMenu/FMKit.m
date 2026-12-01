@@ -6,7 +6,15 @@
 // How long the bead must stay under a still finger before releasing opens the
 // settings page (a shorter press is a tap and opens the task switcher). The
 // haptic fires at the same instant, so "release on the buzz" still works.
-NSTimeInterval const FMHoldOpenSeconds=0.35;
+// 1.1.5: this is a slider (holdOpenSeconds, 0.10–2.00 s in 0.05 s steps) and is
+// read on every use, so a moved thumb applies to the very next press. Anything
+// outside the range — key missing, hand-edited config, NaN — is the old fixed
+// 0.35 s, so a bad value can never leave the bead unable to open settings.
+NSTimeInterval FMHoldOpenSeconds(void) {
+    double v=FloatPref(@"holdOpenSeconds",0.35);
+    if(!(v>=0.10 && v<=2.00)) v=0.35;
+    return v;
+}
 // Sentinel payload for the wheel entry that leaves the current app and goes
 // back to the desktop.
 NSString *const FMWheelHomePayload=@"__fm.wheel.home__";

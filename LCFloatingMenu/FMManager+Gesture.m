@@ -336,7 +336,7 @@
         if(tapDX<6 && tapDY<6 && !_wheelActive) {
             BOOL buzz=holdBuzz;
             _pressGeneration++;      // cancel the press timer in either case
-            if((buzz || held>=FMHoldOpenSeconds) && !self.isOpen && !_morphActive && !self.settingsScreen) {
+            if((buzz || held>=FMHoldOpenSeconds()) && !self.isOpen && !_morphActive && !self.settingsScreen) {
                 // Held still long enough: the bead keeps its place, settings open.
                 _suppressToggleAt=CACurrentMediaTime()+3;
                 FMLog(@"gesture",[NSString stringWithFormat:@"hold-open %.2fs buzz=%d",held,(int)buzz]);
