@@ -1286,6 +1286,20 @@ UIImage *FMGuestIconSized(NSDictionary *app, CGFloat pixels) {
     CGRect hit=CGRectMake(x,(CGRectGetHeight(self.bounds)-height)*.5,width,height);
     return CGRectContainsPoint(hit,p);
 }
+// 1.1.4 diagnostics: only record when the system says the finger landed or
+// lifted; super still does all the tracking and action sending.
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t=touches.anyObject; if(t) self.fmTouchBeganAt=t.timestamp;
+    [super touchesBegan:touches withEvent:event];
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t=touches.anyObject; if(t) self.fmTouchEndedAt=t.timestamp;
+    [super touchesEnded:touches withEvent:event];
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t=touches.anyObject; if(t) self.fmTouchEndedAt=t.timestamp;
+    [super touchesCancelled:touches withEvent:event];
+}
 @end
 @implementation FMCloseHitButton
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)event {

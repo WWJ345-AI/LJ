@@ -35,7 +35,7 @@
 #endif
 
 // 版本号只在这里改；build\build-win.ps1 会读它命名输出目录。提交号由脚本从 git 自动嵌入。
-#define FM_MENU_VERSION @"1.1.3"
+#define FM_MENU_VERSION @"1.1.4"
 #ifndef FM_BUILD_COMMIT
 #define FM_BUILD_COMMIT @"unknown"
 #endif
@@ -207,6 +207,9 @@ extern UIImage *FMGuestIconSized(NSDictionary *app, CGFloat pixels);
 
 @interface FMHitButton : UIButton
 @property(nonatomic,assign) BOOL docksLeft;
+// 1.1.4 diagnostics: the system's own timestamps (same clock as CACurrentMediaTime)
+// for the finger landing on and leaving this bead, recorded before the control acts.
+@property(nonatomic,assign) CFTimeInterval fmTouchBeganAt, fmTouchEndedAt;
 @end
 
 // 关闭按钮：视觉图标尺寸不变，仅向左下扩大点击热区（贴右上角的 xmark 更容易命中）。

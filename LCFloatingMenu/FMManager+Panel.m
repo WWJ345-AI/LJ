@@ -90,6 +90,12 @@
     // buzz never came, the duration alone still decides.
     NSTimeInterval held=_orbTouchAt>0 ? CACurrentMediaTime()-_orbTouchAt : 0;
     BOOL buzz=_holdReady;
+    // 1.1.4 diagnostics: app = from the app seeing the touch-down to this release;
+    // phys = system touch-up minus touch-down (how long the finger was really down);
+    // sinceBuzz = finger lift minus the moment the haptic was requested.
+    CFTimeInterval upAt=((FMHitButton *)self.orb).fmTouchEndedAt;
+    FMLog(@"gesture",[NSString stringWithFormat:@"hold-up app=%.2fs phys=%.3fs sinceBuzz=%.3fs",
+        held,(upAt>0 && _holdDownAt>0)?upAt-_holdDownAt:-1,(upAt>0 && _holdBuzzAt>0)?upAt-_holdBuzzAt:-1]);
     // 1.1.3: read first, then clear in one place, so no press time is left behind.
     [self clearOrbPress];
     _pressGeneration++;

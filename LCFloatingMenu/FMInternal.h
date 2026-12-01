@@ -187,6 +187,9 @@
     // same press); every release path clears it, so a tap that follows a swipe
     // starts a fresh press.
     BOOL _orbTouching;
+    // 1.1.4 diagnostics: when the system says the finger landed (touch.timestamp)
+    // and when the hold haptic was requested, both on the CACurrentMediaTime clock.
+    CFTimeInterval _holdDownAt, _holdBuzzAt;
     BOOL _wheelActive;
     NSArray *_wheelItems;
     // The live wheel on the settings page: how many slider thumbs are down and

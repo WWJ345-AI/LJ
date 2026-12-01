@@ -211,6 +211,10 @@
     _pressGeneration++;
     _holdReady=NO;
     _orbTouching=YES;
+    // 1.1.4 diagnostics: how long the system took to hand this touch to the app.
+    CFTimeInterval physical=((FMHitButton *)self.orb).fmTouchBeganAt;
+    _holdDownAt=physical>0 ? physical : _orbTouchAt;
+    FMLog(@"gesture",[NSString stringWithFormat:@"hold-down lag=%.3fs",_orbTouchAt-_holdDownAt]);
     // Reset the swipe bookkeeping with every new touch. These fields are normally
     // cleared when a pan begins, but a plain tap never begins one — so the
     // distances left behind by the previous swipe (often a long sideways pull into
@@ -262,6 +266,8 @@
     _orbTouchAt=0;
     _holdReady=NO;
     _orbTouching=NO;
+    _holdDownAt=0;
+    _holdBuzzAt=0;
     [self stopHoldWatch];
 }
 - (void)tickHoldWatch {
@@ -277,6 +283,7 @@
     if(held<FMHoldOpenSeconds) return;
     // Long enough under the finger: buzz now, open the page on release.
     _holdReady=YES;
+    _holdBuzzAt=CACurrentMediaTime();
     FMLog(@"gesture",[NSString stringWithFormat:@"hold-buzz %.2fs",held]);
     FMHaptic(UIImpactFeedbackStyleHeavy,.9);
     [self stopHoldWatch];
