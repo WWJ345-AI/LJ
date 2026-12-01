@@ -1,0 +1,404 @@
+// FMManager+Orb.m — 水滴把手（微珠）：绘制、玻璃层、边缘热区、待机淡出与唤醒、把手预览。
+// 纯搬家文件：方法体与 1.0.94 完全一致，实例变量和方法声明见 FMInternal.h。
+#import "FMInternal.h"
+
+@implementation FMManager (Orb)
+
+- (CGFloat)orbWidth { return FMHandleFrameSize(FMOrbHandleMetrics(FMOrbHandleIsCapsule())).width; }
+- (CGFloat)orbHeight { return FMHandleFrameSize(FMOrbHandleMetrics(FMOrbHandleIsCapsule())).height; }
+- (CGRect)orbFrame {
+    CGRect b=self.window.bounds;
+    CGFloat w=self.orbWidth,h=self.orbHeight;
+    CGFloat x=self.left?0:b.size.width-w;
+    CGFloat top=MAX(25,self.window.safeAreaInsets.top+6);
+    CGFloat bottom=MAX(24,self.window.safeAreaInsets.bottom+8);
+    CGFloat latest=b.size.height-h-bottom;
+    CGFloat y=latest<top?MAX(0,(b.size.height-h)*.5):Clamp(b.size.height*self.orbY-h*.5,top,latest);
+    return CGRectMake(x,y,w,h);
+}
+// One native glass shell owns the foreground via contentView. Rows and tools
+// use ordinary fills, avoiding nested refraction behind small text and symbols.
+- (UIView *)glass:(CGRect)frame radius:(CGFloat)radius strong:(BOOL)strong {
+    UIView *surface=[[UIView alloc] initWithFrame:frame];
+    // A Guest can force Light globally. Pin the glass subtree's UIKit traits
+    // to our selected theme instead of trusting the parent window or scene.
+    surface.overrideUserInterfaceStyle=FMMenuOverride();
+    surface.backgroundColor=UIColor.clearColor;
+    surface.layer.cornerRadius=radius;
+    surface.clipsToBounds=YES;
+    UIVisualEffect *effect=nil;
+    BOOL nativeGlass=NO;
+    BOOL clear=FMClearGlassEnabled();
+    if(@available(iOS 26.0,*)) {
+        // Resolve native UIKit glass at runtime: macOS 15 GitHub runners ship
+        // an older iOS SDK without UIGlassEffect declarations. This retains
+        // native glass on iOS 26+ without requiring its compile-time headers.
+        Class glassClass=NSClassFromString(@"UIGlassEffect");
+        SEL factory=NSSelectorFromString(@"effectWithStyle:");
+        if(glassClass && [glassClass respondsToSelector:factory]) {
+            // UIGlassEffectStyleRegular=0, UIGlassEffectStyleClear=1.
+            NSInteger style=clear?1:0;
+            id glassEffect=((id(*)(id,SEL,NSInteger))objc_msgSend)(glassClass,factory,style);
+            if([glassEffect isKindOfClass:UIVisualEffect.class]) {
+                SEL setInteractive=NSSelectorFromString(@"setInteractive:");
+                if([glassEffect respondsToSelector:setInteractive])
+                    ((void(*)(id,SEL,BOOL))objc_msgSend)(glassEffect,setInteractive,!strong);
+                SEL setTint=NSSelectorFromString(@"setTintColor:");
+                if([glassEffect respondsToSelector:setTint]) {
+                    UIColor *tintBase=clear?FMAccent():FMThemeColor(FMColorGlass);
+                    CGFloat strength=clear?FMClearGlassTintStrength():FMGlassTintStrength();
+                    UIColor *tint=[tintBase colorWithAlphaComponent:strength];
+                    ((void(*)(id,SEL,id))objc_msgSend)(glassEffect,setTint,tint);
+                }
+                effect=(UIVisualEffect *)glassEffect;
+                nativeGlass=YES;
+            }
+        }
+    }
+    if(!effect) {
+        BOOL dark=FMMenuDark();
+        UIBlurEffectStyle style=strong?
+            (dark?UIBlurEffectStyleSystemMaterialDark:UIBlurEffectStyleSystemMaterialLight):
+            (dark?UIBlurEffectStyleSystemThinMaterialDark:UIBlurEffectStyleSystemThinMaterialLight);
+        effect=[UIBlurEffect effectWithStyle:style];
+    }
+    if(nativeGlass && clear && UIAccessibilityIsReduceTransparencyEnabled()) {
+        // Accessibility is the only case for a whole-surface backing.
+        // The normal Clear path must not sample a mostly opaque flat panel.
+        UIView *backing=[[UIView alloc] initWithFrame:surface.bounds];
+        backing.backgroundColor=[FMThemeColor(FMColorSurface) colorWithAlphaComponent:.94];
+        backing.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        backing.userInteractionEnabled=NO;
+        [surface addSubview:backing];
+    }
+    UIVisualEffectView *material=[[UIVisualEffectView alloc] initWithEffect:effect];
+    material.overrideUserInterfaceStyle=FMMenuOverride();
+    material.frame=surface.bounds;
+    material.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    material.userInteractionEnabled=YES;
+    [surface addSubview:material];
+    if(nativeGlass && !strong && FMMenuDark()) {
+        // iOS 26+ glass adapts optically to the background even when the
+        // effect view has a Dark trait. In a forced-Light Guest its thin bead
+        // consequently becomes nearly white while the expanded menu is dark.
+        // Tint only the collapsed bead's glass content, keeping real system
+        // refraction underneath and preserving both expanded and Light modes.
+        UIView *nightBacking=[[UIView alloc] initWithFrame:material.contentView.bounds];
+        nightBacking.tag=9217; // Runtime contrast regression identifier.
+        nightBacking.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        nightBacking.backgroundColor=[FMThemeColor(FMColorBackground) colorWithAlphaComponent:.68];
+        nightBacking.userInteractionEnabled=NO;
+        [material.contentView addSubview:nightBacking];
+    }
+    // Regular glass adapts to the sampled background on iOS 26+.
+    // A dark drawer over a light host/guest used the same weak backing as
+    // daytime, so the light application could visibly wash through it.
+    // Keep daytime and the explicit Clear setting's lighter treatment intact.
+    //
+    // 精简模式保持原样：窄抽屉里那层不透明的夜间底把磨砂压成了实心色块，
+    // 拖拽时尤其明显。这一档只做宿主界面原有的轻微底衬。
+    BOOL compactDrawer=BoolPref(@"compactMode",NO);
+    BOOL wantsBacking=strong && (FMHostUI() || (nativeGlass && FMMenuDark() && !compactDrawer));
+    if(wantsBacking) {
+        UIView *backing=[[UIView alloc] initWithFrame:material.contentView.bounds];
+        backing.tag=9231; // Material backing, not content: the drawer morph leaves it alone.
+        backing.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        BOOL night=FMMenuDark() && !compactDrawer;
+        UIColor *base=night?FMThemeColor(FMColorBackground):FMThemeColor(FMColorSurface);
+        CGFloat opacity=night?(clear?.56:.74):(clear?.42:.26);
+        backing.backgroundColor=[base colorWithAlphaComponent:opacity];
+        backing.userInteractionEnabled=NO;
+        [material.contentView addSubview:backing];
+    }
+    if(!nativeGlass) {
+        // Only older iOS receives the limited compatibility approximation.
+        UIView *scrim=[[UIView alloc] initWithFrame:surface.bounds];
+        scrim.tag=9231;
+        scrim.backgroundColor=[FMThemeColor(FMColorGlass) colorWithAlphaComponent:
+            strong?(FMMenuDark()?.25:.34):.10];
+        scrim.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        scrim.userInteractionEnabled=NO;
+        [material.contentView addSubview:scrim];
+        surface.layer.borderWidth=.6;
+        surface.layer.borderColor=[FMThemeColor(FMColorBorder) colorWithAlphaComponent:.32].CGColor;
+    }
+    return surface;
+}
+- (void)applyOrbUpdateIndicator {
+    UIView *line=self.orbUpdateLine;
+    if(!line) return;
+    BOOL bluePulse=BoolPref(@"blueBreathingLight",NO);
+
+    [line.layer removeAnimationForKey:@"fm.update.red-breath"];
+    if(bluePulse) {
+        if(self.orbFaded) {
+            FMApplyOrbLineRest(line);
+            line.alpha=1;
+        } else {
+            FMApplyOrbLineAnimation(line, NO, YES);
+            if(!self.isOpen && BoolPref(@"idleFade",YES)) [self scheduleOrbFade];
+        }
+    } else {
+        FMApplyOrbLineRest(line);
+        line.alpha=1;
+        if(!self.isOpen && BoolPref(@"idleFade",YES)) [self scheduleOrbFade];
+    }
+}
+
+- (void)scheduleOrbFade {
+    [self.orbFadeTimer invalidate];
+    if(!BoolPref(@"idleFade",YES)) return;
+    if(self.isOpen || !self.orb) return;
+    __weak typeof(self) weakSelf=self;
+    self.orbFadeTimer=[NSTimer scheduledTimerWithTimeInterval:FMOrbStyleValue(@"fadeDelay") repeats:NO block:^(NSTimer * _Nonnull timer) {
+        [weakSelf fadeOrb];
+    }];
+}
+- (void)cancelOrbFade {
+    [self.orbFadeTimer invalidate];
+    self.orbFadeTimer=nil;
+}
+- (void)fadeOrb {
+    if(_morphActive || self.isOpen || !self.orb || self.orbFaded) return;
+    self.orbFaded=YES;
+    if(self.orbUpdateLine) {
+        [self.orbUpdateLine.layer removeAnimationForKey:@"fm.update.red-breath"];
+        FMApplyOrbLineRest(self.orbUpdateLine);
+        self.orbUpdateLine.alpha=1;
+    }
+    [UIView animateWithDuration:0.45 delay:0 options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.orb.alpha=FMOrbStyleValue(@"fadedOpacity");
+    } completion:nil];
+}
+- (void)screenTouched {
+    // A touch anywhere on the screen only brings a faded bead back into view. It
+    // must never start the press clock: the settings page, the panel and every
+    // tap elsewhere on screen raise this notification too, and treating those as
+    // a hold made the bead buzz over and over while the settings page was open.
+    if(!self.orb) return;
+    if(self.settingsScreen || self.settingsWindow || self.isOpen || _morphActive) return;
+    [self cancelOrbFade];
+    BOOL wasFaded = self.orbFaded || self.orb.alpha < (self.orbNormalAlpha?:0.72) - 0.05;
+    if(wasFaded) {
+        self.orbFaded=NO;
+        [UIView animateWithDuration:0.20 delay:0 options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+            self.orb.alpha=self.orbNormalAlpha?:0.72;
+        } completion:nil];
+        [self applyOrbUpdateIndicator];
+        if(BoolPref(@"idleFade",YES)) [self scheduleOrbFade];
+    }
+}
+- (void)wakeOrb {
+    // While the settings page is up the bead sits behind it: a stray touch must not
+    // arm a hold that would buzz on top of the settings.
+    if(self.settingsScreen || self.settingsWindow) return;
+    // Touch-down on the bead. The press clock starts here because the long press
+    // recognizers never fired on device.
+    // A touch-down that arrives while a press is still being held is the same
+    // press — the button gets rebuilt under the finger, and starting the clock
+    // again would buzz a second time and make the release look like a quick tap.
+    NSTimeInterval sincePress=_orbTouchAt>0 ? CACurrentMediaTime()-_orbTouchAt : -1;
+    if(sincePress>=0 && sincePress<5.0) {
+        FMLog(@"gesture",@"hold-dup-touch");
+        return;
+    }
+    _orbTouchAt=CACurrentMediaTime();
+    _pressGeneration++;
+    _holdReady=NO;
+    // Reset the swipe bookkeeping with every new touch. These fields are normally
+    // cleared when a pan begins, but a plain tap never begins one — so the
+    // distances left behind by the previous swipe (often a long sideways pull into
+    // the wheel) stayed on record and immediately cancelled this hold.
+    _panMaxInwardDist=0;
+    _panMaxVerticalDist=0;
+    _panIsRepositioning=NO;
+    _panIsEdgeSwipe=NO;
+    _panPending=NO;
+    // A bead that is on screen is always pressable; a panel or drawer that had
+    // opened first would have taken the bead away.
+    if(!self.orb) return;
+    [self cancelOrbFade];
+    BOOL wasFaded = self.orbFaded || self.orb.alpha < (self.orbNormalAlpha?:0.72) - 0.05;
+    if(wasFaded) {
+        self.orbFaded=NO;
+        [UIView animateWithDuration:0.20 delay:0 options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+            self.orb.alpha=self.orbNormalAlpha?:0.72;
+        } completion:nil];
+        [self applyOrbUpdateIndicator];
+    }
+    if(BoolPref(@"idleFade",YES)) {
+        [self scheduleOrbFade];
+    }
+    UIButton *orb=self.orb;
+    (void)orb;
+    // A one-shot timer proved unreliable here: it could be cancelled, or never run,
+    // while the finger rested on the bead. A display link ticks every frame instead,
+    // so the hold is measured against the clock rather than against a queued block.
+    [self startHoldWatch];
+}
+- (void)startHoldWatch {
+    [_holdWatch invalidate];
+    _holdWatch=[CADisplayLink displayLinkWithTarget:self selector:@selector(tickHoldWatch)];
+    // Common modes keeps it ticking while the finger is down (tracking mode).
+    [_holdWatch addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+}
+- (void)stopHoldWatch {
+    [_holdWatch invalidate];
+    _holdWatch=nil;
+}
+- (void)tickHoldWatch {
+    if(_orbTouchAt<=0) { [self stopHoldWatch]; return; }
+    if(_wheelActive) { FMLog(@"gesture",@"hold-cancel-wheel"); [self stopHoldWatch]; return; }
+    if(_panIsEdgeSwipe) { FMLog(@"gesture",@"hold-cancel-swipe"); [self stopHoldWatch]; return; }
+    if(_panIsRepositioning && _panMaxVerticalDist>=40) {
+        FMLog(@"gesture",@"hold-cancel-drag"); [self stopHoldWatch]; return;
+    }
+    if(fabs((double)_panMaxInwardDist)>=40) { FMLog(@"gesture",@"hold-cancel-pull"); [self stopHoldWatch]; return; }
+    if(_holdReady) { [self stopHoldWatch]; return; }
+    NSTimeInterval held=CACurrentMediaTime()-_orbTouchAt;
+    if(held<FMHoldOpenSeconds) return;
+    // Long enough under the finger: buzz now, open the page on release.
+    _holdReady=YES;
+    FMLog(@"gesture",@"hold-buzz");
+    FMHaptic(UIImpactFeedbackStyleHeavy,.9);
+    [self stopHoldWatch];
+}
+
+- (void)drawOrb {
+    if(_isPanning || _morphActive) return;
+    [self cancelOrbFade];
+    for(UIView *sub in [self.overlayView.subviews copy]) {
+        if([sub isKindOfClass:[FMHitButton class]] || sub.tag==9200 || sub==self.orb) {
+            [sub removeFromSuperview];
+        }
+    }
+    self.orb=nil;
+    CGRect f=[self orbFrame];
+    FMHitButton *button=[FMHitButton buttonWithType:UIButtonTypeCustom];
+    button.tag=9200;
+    button.docksLeft=self.left;
+    button.frame=f;
+    button.layer.shadowColor=FMAccent().CGColor;
+    button.layer.shadowOpacity=.24;button.layer.shadowRadius=6;
+    button.layer.shadowOffset=CGSizeMake(0,1);
+    FMAddOrbBackdrop(button,self.left);
+    UIView *bead=[self glass:button.bounds radius:f.size.width*.5 strong:NO];
+    FMApplySideNotch(bead,button.layer,self.left,YES,YES);
+    FMAddOrbCapsule(bead,self.left);
+    for(CALayer *layer in bead.layer.sublayers)
+        if([layer isKindOfClass:CAShapeLayer.class]) layer.name=@"fm.orb.rim";
+    bead.userInteractionEnabled=NO;
+    bead.tag=9202;
+    [button addSubview:bead];
+    UIView *line=FMOrbLine(button.bounds, self.left);
+    [bead addSubview:line];
+    self.orbUpdateLine=line;
+    if(BoolPref(@"blueBreathingLight",NO)) FMApplyOrbLineAnimation(line, NO, YES);
+    CGFloat alpha=BoolPref([@"override." stringByAppendingString:GuestID()],NO)?
+        FloatPref([@"appAlpha." stringByAppendingString:GuestID()],FloatPref(@"idleAlpha",.72)):
+        FloatPref(@"idleAlpha",.72);
+    self.orbNormalAlpha=Clamp(alpha,.25,1);
+    self.orbFaded=NO;
+    button.alpha=self.isOpen?0:self.orbNormalAlpha;
+    button.userInteractionEnabled=!self.isOpen;
+    button.accessibilityElementsHidden=self.isOpen;
+    button.accessibilityLabel=@"LC 悬浮菜单";
+    button.accessibilityHint=@"轻触展开，拖动移动，长按进入菜单设置";
+    button.accessibilityTraits=UIAccessibilityTraitButton;
+    [button addTarget:self action:@selector(wakeOrb) forControlEvents:UIControlEventTouchDown];
+    if(BoolPref([@"override." stringByAppendingString:GuestID()],NO) &&
+       BoolPref([@"doubleTap." stringByAppendingString:GuestID()],NO)) {
+        UITapGestureRecognizer *tap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggle)];
+        tap.numberOfTapsRequired=2;[button addGestureRecognizer:tap];
+    } else [button addTarget:self action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside];
+    // No long-press recognizers here: on device they never fired reliably. The
+    // hold that opens settings is timed from the button's own touch-down
+    // instead, which always arrives.
+    UIPanGestureRecognizer *pan=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)];
+    pan.delaysTouchesBegan = NO;
+    pan.delaysTouchesEnded = NO;
+    // A press that never moves must still reach the button as a tap; once the
+    // pan really begins it cancels the touch, so a swipe can never double as a
+    // tap that opens the switcher.
+    pan.cancelsTouchesInView = YES;
+    [button addGestureRecognizer:pan];
+    [self.overlayView addSubview:button];
+    self.orb=button;
+    [self applyOrbUpdateIndicator];
+}
+// A parked bead leaves a 12-point strip on the right edge. It is transparent
+// (alpha well under the touch floor is avoided, so it still responds) and only
+// exists while the bead is hidden.
+- (void)installEdgeHotspot {
+    if(_edgeHotspot || !self.window) return;
+    CGRect bounds=self.window.bounds;
+    // The sliver sits on whichever edge the bead was docked to, so it is found
+    // where the hand already expects the bead to be.
+    BOOL left=BoolPref(@"onLeft",NO);
+    CGFloat height=MIN(360,MAX(240,CGRectGetHeight(bounds)*.5));
+    // Invisible, so the target has to be generous: a thumb sliding along that edge
+    // must be able to find it without seeing anything.
+    CGFloat width=36;
+    CGFloat x=left ? 0 : CGRectGetWidth(bounds)-width;
+    UIView *hot=[[UIView alloc] initWithFrame:CGRectMake(x,(CGRectGetHeight(bounds)-height)*.5,width,height)];
+    // Completely invisible: a parked bead leaves nothing on screen. The strip is
+    // still there to be tapped, so one touch on that edge brings the bead back.
+    hot.backgroundColor=UIColor.clearColor;
+    hot.alpha=1;
+    hot.accessibilityLabel=@"呼出微珠";
+    UITapGestureRecognizer *tap=[[UITapGestureRecognizer alloc] initWithTarget:self
+        action:@selector(revealOrbFromHotspot)];
+    tap.numberOfTapsRequired=1;
+    [hot addGestureRecognizer:tap];
+    [self.overlayView addSubview:hot];
+    _edgeHotspot=hot;
+}
+- (void)removeEdgeHotspot {
+    [_edgeHotspot removeFromSuperview];
+    _edgeHotspot=nil;
+}
+- (void)revealOrbFromHotspot {
+    if(BoolPref(@"orbHidden",NO)) SetPref(@"orbHidden",@NO);
+    _orbPokedInLandscape=YES;
+    [self removeEdgeHotspot];
+    [self draw];
+    FMHaptic(UIImpactFeedbackStyleLight,.4);
+    FMLog(@"orb-reveal",@"edge-hotspot");
+}
+- (UIView *)orbPreviewWithFrame:(CGRect)frame left:(BOOL)left {
+    CGFloat w=frame.size.width,h=frame.size.height;
+    UIView *body=[[UIView alloc] initWithFrame:frame];
+    body.tag=9211;body.userInteractionEnabled=NO;
+    FMAddOrbBackdrop(body,left);
+    UIView *glass=[self glass:body.bounds radius:w*.5 strong:NO];
+    // The same accent shadow the real bead casts (the outline sets the shadow path).
+    body.layer.shadowColor=FMAccent().CGColor;
+    body.layer.shadowOpacity=.24;body.layer.shadowRadius=6;
+    body.layer.shadowOffset=CGSizeMake(0,1);
+    FMApplySideNotch(glass,body.layer,left,YES,YES);
+    FMAddOrbCapsule(glass,left);
+    [body addSubview:glass];
+    UIView *line=FMOrbLine(body.bounds, left);
+    [glass addSubview:line];
+    if(BoolPref(@"blueBreathingLight",NO)) FMApplyOrbLineAnimation(line, NO, YES);
+    CGFloat alpha=BoolPref([@"override." stringByAppendingString:GuestID()],NO)?
+        FloatPref([@"appAlpha." stringByAppendingString:GuestID()],FloatPref(@"idleAlpha",.72)):
+        FloatPref(@"idleAlpha",.72);
+    body.alpha=Clamp(alpha,.25,1);
+    return body;
+}
+- (void)refreshOrbPreview {
+    UIView *host=self.orbPreviewHost;if(!host) return;
+    host.hidden=self.dimensionsPreview!=nil;
+    if(host.hidden) return;
+    if(self.settingsWindow) host.frame=self.settingsWindow.bounds;
+    for(UIView *view in [host.subviews copy]) [view removeFromSuperview];
+    CGFloat w=self.orbWidth,h=self.orbHeight;
+    CGFloat position=Clamp(FloatPref(@"orbY",self.orbY>0?self.orbY:.5),.1,.9);
+    CGFloat y=Clamp(host.bounds.size.height*position-h*.5,0,MAX(0,host.bounds.size.height-h));
+    BOOL left=BoolPref(@"onLeft",self.left);
+    [host addSubview:[self orbPreviewWithFrame:CGRectMake(left?0:host.bounds.size.width-w,y,w,h) left:left]];
+}
+
+@end
+
