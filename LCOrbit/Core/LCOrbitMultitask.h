@@ -36,9 +36,6 @@ FOUNDATION_EXPORT NSString *const LCOrbitMultitaskConfigurationChangedNotificati
 // Close the actual AVKit PiP session, not the running Guest process.
 + (BOOL)isPiPActive;
 + (BOOL)stopPiPIfActive:(NSError * _Nullable * _Nullable)error;
-+ (BOOL)automaticPiPEnabledForGuest:(NSDictionary *)guest;
-+ (BOOL)setAutomaticPiPEnabled:(BOOL)enabled forGuest:(NSDictionary *)guest error:(NSError * _Nullable * _Nullable)error;
-+ (nullable NSDictionary *)activeGuestForAutomaticPiP;
 + (void)showHome;
 + (BOOL)closeCurrentGuest;
 // Exact target close: no fallback to the foreground task or a namesake app.

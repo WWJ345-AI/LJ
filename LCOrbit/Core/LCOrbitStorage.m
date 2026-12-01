@@ -48,13 +48,13 @@ static BOOL PreferenceValue(NSString *key,id value) {
         return [value isKindOfClass:NSNumber.class] && [@[@0,@1,@2] containsObject:value];
     if([name isEqual:@"taskSwitcherPresentation"])
         return [value isKindOfClass:NSNumber.class] && [@[@0,@1] containsObject:value];
-    if([@[@"favoritePaths",@"menuOrder",@"autoPiPApps"] containsObject:name]) {
+    if([@[@"favoritePaths",@"menuOrder"] containsObject:name]) {
         if(![value isKindOfClass:NSArray.class]) return NO;
         for(id item in value) if(![item isKindOfClass:NSString.class]) return NO;
     } else if([@[@"accentLight",@"accentDark"] containsObject:name]) {
         return [value isKindOfClass:NSString.class];
     } else if([key hasPrefix:@"LCOrbit.module."] ||
-              [@[@"fullscreenMultitask",@"systemMultitaskMenu",@"autoSyncSharedTweaks",@"idleAlpha",@"menuExtension",@"menuCornerRadius",@"menuCurveSoftness",@"menuCompactIconSize",@"menuListIconSize",@"menuTopPadding",@"orbHandleStyle",@"orbHandleReach",@"orbHandleLength",@"orbCapsuleCorner",@"orbSoftness",@"orbGlowLength",@"orbGlowBrightness",@"orbSnapDuration",@"orbSnapDamping",@"fadeDelay",@"fadedOpacity",@"popAnimation",@"iconFrame",@"glowLine",@"roundedTop",@"previewFollowsMode",@"orbScale",@"orbWidth",@"orbY",@"onLeft",@"roundOrb",@"autoFade",@"haptic",@"hapticStrength",@"confirm",@"showRestart",@"compactRestart",@"compactMode",@"panelScale",@"glassTint",@"clearGlass",@"appearanceMode",@"preferDarkIcons"] containsObject:name] ||
+              [@[@"fullscreenMultitask",@"systemMultitaskMenu",@"idleAlpha",@"menuExtension",@"menuCornerRadius",@"menuCurveSoftness",@"menuCompactIconSize",@"menuListIconSize",@"menuTopPadding",@"orbHandleStyle",@"orbHandleReach",@"orbHandleLength",@"orbCapsuleCorner",@"orbSoftness",@"orbGlowLength",@"orbGlowBrightness",@"orbSnapDuration",@"orbSnapDamping",@"fadeDelay",@"fadedOpacity",@"popAnimation",@"iconFrame",@"glowLine",@"roundedTop",@"previewFollowsMode",@"orbScale",@"orbWidth",@"orbY",@"onLeft",@"roundOrb",@"autoFade",@"haptic",@"hapticStrength",@"confirm",@"showRestart",@"compactRestart",@"compactMode",@"panelScale",@"glassTint",@"clearGlass",@"appearanceMode",@"preferDarkIcons"] containsObject:name] ||
               [name hasPrefix:@"appAlpha."] || [name hasPrefix:@"override."] ||
               [name hasPrefix:@"doubleTap."] || [name hasPrefix:@"stealth."] || [name hasPrefix:@"appEnabled."]) {
         return [value isKindOfClass:NSNumber.class];

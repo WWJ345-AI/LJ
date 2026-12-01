@@ -167,16 +167,6 @@ static NSMutableArray *CurrentEvents(NSString *path) {
             NSMutableArray *events=[NSMutableArray arrayWithArray:ReadEvents(OldPath(path))?:@[]];
             [events addObjectsFromArray:ReadEvents(path)?:@[]];
             if([kind isEqualToString:@"runtime"] && [LCOrbitHost isHostUI]) {
-                // Merge read-only measurements recorded by LiveProcess into
-                // LC host export. Never assume a Guest log exists: many Apps
-                // do not load shared tweaks.
-                Class diagnostics=NSClassFromString(@"LCOrbitGuestUIKitDiagnostics");
-                SEL selector=NSSelectorFromString(@"events");
-                if(diagnostics && [diagnostics respondsToSelector:selector]) {
-                    id guestEvents=((id(*)(id,SEL))objc_msgSend)(diagnostics,selector);
-                    if([guestEvents isKindOfClass:NSArray.class])
-                        [events addObjectsFromArray:guestEvents];
-                }
                 [events sortUsingComparator:^NSComparisonResult(NSDictionary *left,NSDictionary *right) {
                     NSString *a=left[@"timestamp"]?:@"";
                     NSString *b=right[@"timestamp"]?:@"";

@@ -3,7 +3,6 @@
 #import "LCOrbitOverlayManager.h"
 #import "LCOrbitEventBus.h"
 #import "LCOrbitStorage.h"
-#import "LCOrbitGuestUIKitDiagnostics.h"
 #import "LCOrbitAudioGuard.h"
 #import <objc/message.h>
 
@@ -139,17 +138,13 @@ __attribute__((constructor)) static void LCOrbitEntry(void) {
     // the switcher belongs exclusively to the host. LiveProcess has separate
     // defaults, so do not depend on a host preference being present here.
     // Classic single-task Guests are not LiveProcess and still bootstrap.
-    Class diagnostics=NSClassFromString(@"LCOrbitGuestUIKitDiagnostics");
-    SEL start=NSSelectorFromString(@"startInLiveProcess");
-    if(diagnostics && [diagnostics respondsToSelector:start])
-        ((void(*)(id,SEL))objc_msgSend)(diagnostics,start);
     SEL process=NSSelectorFromString(@"isLiveProcess");
     if([NSUserDefaults respondsToSelector:process] &&
        ((BOOL(*)(id,SEL))objc_msgSend)(NSUserDefaults.class,process)) {
-        // A LiveProcess Guest never bootstraps the core below, yet the fork's
-        // keep-alive tweak still deactivates its audio session on every return
-        // to the foreground. Hook now and retry once the main queue has drained
-        // (AVFoundation may not be realised at constructor time).
+        // A LiveProcess Guest never bootstraps the core below, yet a keep-alive
+        // tweak from a modified LC still deactivates its audio session on every
+        // return to the foreground. Hook now and retry once the main queue has
+        // drained (AVFoundation may not be realised at constructor time).
         [LCOrbitAudioGuard install];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.7*NSEC_PER_SEC)),
                        dispatch_get_main_queue(),^{ [LCOrbitAudioGuard install]; });
@@ -157,8 +152,6 @@ __attribute__((constructor)) static void LCOrbitEntry(void) {
     }
     dispatch_async(dispatch_get_main_queue(), ^{
         LCOrbitCore *core=[LCOrbitCore sharedCore];
-        if([LCOrbitHost isHostUI])
-            [LCOrbitGuestUIKitDiagnostics synchronizeUIKitModesToGuests];
         LCFloatingMenuRegisterWithOrbit(core);
         [core start];
         if(![LCOrbitHost isHostUI])

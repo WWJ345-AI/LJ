@@ -11,10 +11,13 @@ Stage 1 refactors the standalone `LCFloatingMenu.dylib` into a module plus a sha
 - `Core/LCOrbitOverlayManager.*`: one shared transparent, non-key overlay window; each module gets a pass-through layer.
 - `Core/LCOrbitEventBus.*`: in-process notifications for decoupled modules.
 - `Core/LCOrbitStorage.*`: schema-versioned JSON preferences with legacy key migration, last-good recovery and process locks.
-- `Core/LCOrbitLog.*`: structured bounded runtime/audit JSON logs and legacy history import.
-- `Core/LCOrbitAutomaticPiP.m`: foreground preparation for per-App opt-in system PiP, with checked runtime interfaces and LC delegate-based content migration/restoration.
-- `Build/build.sh`: build a sign-ready arm64 dylib compatible with existing LC tweak installation.
-- `Tests/verify.sh`: static smoke checks for target platform, architecture, symbols and legacy launch/pref paths.
+- `Core/LCOrbitLog.*`: structured bounded runtime JSON logs and legacy history import (export via Settings → 诊断日志).
+- `Core/LCOrbitKeepAlive.*`: optional silent-audio keep-alive for the whole LC process (Settings → 行为 → 后台保活, default off, time-limited).
+- `Core/LCOrbitAudioGuard.*`: keeps a keep-alive tweak in a modified LC from deactivating the audio session on foreground return.
+- `Core/LCOrbitWheel.*`: radial quick-launch wheel used by the bead's long-pull gesture.
+- `Build/build.sh`: macOS reference build. The maintained build is `build/build-win.ps1` in the repo root's parent (`LCFloatingMenu-Dev/build`).
+- `Tests/`: upstream macOS-only regression harness; some suites still reference removed modules (updater, tweak center, auto-PiP) and need pruning before use.
+- Removed in 1.1.0 (custom build): GitHub updater, plugin center/shared tweaks, tweak audit, auto-PiP, Guest UIKit diagnostics, log viewer UI, easter-egg theme/snow/confetti, red update breathing light.
 
 ## First-party module checklist
 

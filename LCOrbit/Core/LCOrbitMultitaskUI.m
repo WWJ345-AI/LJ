@@ -1,7 +1,6 @@
 #import "LCOrbitMultitask.h"
 #import "LCOrbitHost.h"
 #import "LCOrbitLog.h"
-#import "LCOrbitGuestUIKitDiagnostics.h"
 #import "LCOrbitStorage.h"
 #import "LCOrbitTaskSwitcher.h"
 #import <UIKit/UIKit.h>
@@ -675,9 +674,6 @@ static void PresenterReady(id scene,SEL selector) {
         UIKitScheduleGeometryProbe(window,.8,@"presenter+0.8s");
         UIKitScheduleGeometryProbe(window,2.0,@"presenter+2.0s");
     }
-    Class automatic=NSClassFromString(@"LCOrbitAutomaticPiP");
-    SEL refresh=NSSelectorFromString(@"refresh");
-    if([automatic respondsToSelector:refresh]) ((void(*)(id,SEL))objc_msgSend)(automatic,refresh);
 }
 
 static void RestoreAppearance(UIViewController *window) {
@@ -730,20 +726,6 @@ static void SetVisible(UIViewController *window,SEL selector,BOOL visible) {
     window.view.alpha=visible?1:0;
     window.view.hidden=!visible;
 }
-static void NotifyReactivatedGuest(UIViewController *window) {
-    if(!Fullscreen() || !window || OrbitPiPProtectedWindow(window)) return;
-    id scene=SceneController(window);
-    NSString *bundle=[scene bundleId];
-    NSString *container=[scene dataUUID];
-    if(![bundle isEqualToString:@"com.bd.iphone.super.app"] ||
-       !UIKitTopInsetEnhanced(bundle) || !container.length) return;
-    // Activation changes the host's remote scene, not necessarily the Guest's
-    // UIApplication state. Wake the correct LiveProcess after that transaction.
-    [LCOrbitGuestUIKitDiagnostics notifyGuestActivatedBundle:bundle container:container];
-    [LCOrbitLog appendEvent:@"guest-uikit-activation-sent" details:@{
-        @"guestBundle":bundle,@"guestContainer":container,
-        @"trigger":@"host-task-activation"} kind:@"runtime"];
-}
 static void Activate(UIViewController *window,SEL selector) {
     if(![LCOrbitMultitask isEnabled] || OrbitPiPProtectedWindow(window)) return;
     if(Fullscreen()) for(UIViewController *other in [LCOrbitMultitask windows])
@@ -751,10 +733,7 @@ static void Activate(UIViewController *window,SEL selector) {
     SetVisible(window,selector,YES);
     [window.view.superview bringSubviewToFront:window.view];
     [LCOrbitMultitask didActivateWindow:window];
-    if(Fullscreen()) {
-        UpdateScene(window,nil);
-        NotifyReactivatedGuest(window);
-    }
+    if(Fullscreen()) UpdateScene(window,nil);
 }
 static id InitWindow(id __attribute__((ns_consumed)) self,SEL selector,NSString *name,NSString *bundle,NSString *container,UIViewController *root) __attribute__((ns_returns_retained));
 static id InitWindow(id __attribute__((ns_consumed)) self,SEL selector,NSString *name,NSString *bundle,NSString *container,UIViewController *root) {
@@ -912,10 +891,7 @@ static void HostingBringToFront(UIView *hosting,SEL selector,UIView *view) {
         if(Fullscreen()) for(UIViewController *other in [LCOrbitMultitask windows])
             SetVisible(other,selector,other==window);
         [LCOrbitMultitask didActivateWindow:window];
-        if(Fullscreen()) {
-            UpdateScene(window,nil);
-            NotifyReactivatedGuest(window);
-        }
+        if(Fullscreen()) UpdateScene(window,nil);
         break;
     }
 }
@@ -1009,7 +985,6 @@ static void PiPStarting(id manager,SEL selector,id controller) {
             objc_setAssociatedObject(window,&GeometryLogKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(window,&UIKitSyncSignatureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-    [LCOrbitGuestUIKitDiagnostics synchronizeUIKitModesToGuests];
     [LCOrbitLog appendEvent:@"guest-top-inset-mode"
                    details:@{@"guestBundle":bundle,@"mode":@(mode),
                        @"physicalTopAvoidanceEnabled":@(mode==2),
@@ -1026,7 +1001,6 @@ static void PiPStarting(id manager,SEL selector,id controller) {
             objc_setAssociatedObject(window,&GeometryLogKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(window,&UIKitSyncSignatureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-    [LCOrbitGuestUIKitDiagnostics synchronizeUIKitModesToGuests];
     [LCOrbitLog appendEvent:@"guest-top-inset-mode" details:@{@"guestBundle":bundle,@"physicalTopAvoidanceEnabled":@(enabled),@"appOwnsTopInset":@(GuestOwnsTopInset(bundle))} kind:@"runtime"];
     [self refreshPresentation];
 }
