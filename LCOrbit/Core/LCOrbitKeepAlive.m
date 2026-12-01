@@ -181,7 +181,10 @@ static NSData *KASilentWAV(void) {
 
 - (void)armWatchdog {
     if(_watchdog) return;
-    if(!KABool(@"keepAliveWatchdog",YES)) return;
+    // 1.1.7: always on while keep-alive runs. A 30–60 s timer costs nothing
+    // measurable, and without it one interruption (call, route change, memory
+    // pressure) would silently end the run. The old keepAliveWatchdog
+    // preference is ignored.
     _watchdog=[NSTimer scheduledTimerWithTimeInterval:30 target:self
                                             selector:@selector(tick:) userInfo:nil repeats:YES];
     _watchdog.tolerance=5;

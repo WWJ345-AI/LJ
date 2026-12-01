@@ -199,17 +199,21 @@
             [self spacer:s size:14];
             if(!FMHostUI()) [self note:@"多任务需要运行在 LiveContainer 本体：在 LiveContainer 设置里连点版本号 5 次进入开发者模式，开启「Load Tweaks to LiveContainer Itself」。" in:s];
         }
-        // 1.1.6: the three keep-alive rows were written for the old embedded sheet
+        // 1.1.6: the keep-alive rows were written for the old embedded sheet
         // (settingsPage:), which the navigation root never calls, so since 1.1.0
-        // they were unreachable and the engine sat at its default (off). Same
-        // rows, same defaults, now under 多任务 — host only, like the engine.
+        // they were unreachable and the engine sat at its default (off). Now
+        // under 多任务 — host only, like the engine.
+        // 1.1.7: the length only matters once keep-alive is on, so the row only
+        // exists then (the switch rebuilds this page). The watchdog is no longer
+        // a choice: it costs nothing measurable and keep-alive needs it.
         if(FMHostUI()) {
             [self spacer:s size:10];
             [self section:@"后台保活" sub:@"切到后台时循环播放一段听不见的音频，让系统认为 LC 还在工作，从而不挂起多任务任务。前台完全不播。" in:s];
             [self settingSwitch:s title:@"后台保活" key:@"keepAliveEnabled" defaultValue:NO tag:28];
-            [self settingValueSlider:s title:@"保活时长" key:@"keepAliveMinutes" min:5 max:60 def:30 tag:29
-                              format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 分钟",v];}];
-            [self settingSwitch:s title:@"看门狗" key:@"keepAliveWatchdog" defaultValue:YES tag:30];
+            if(BoolPref(@"keepAliveEnabled",NO)) {
+                [self settingValueSlider:s title:@"保活时长" key:@"keepAliveMinutes" min:5 max:120 def:30 tag:29
+                                  format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 分钟",v];}];
+            }
         }
         [self section:@"屏幕与旋转" sub:@"开启后跟随设备自由进入横屏自适应，播放视频时可保持屏幕常亮防息屏。" in:s];
         UIView *sw1=[self switchRowWithTitle:@"左横屏自适应" key:@"unlockOrientation" defaultValue:YES tag:22];
@@ -479,8 +483,10 @@
 - (void)valueSliderChanged:(UISlider*)slider {
     NSString *key=[self valueSliderKeyForTag:slider.tag];
     if(!key) return;
-    // 1.1.5: the hold-length slider steps in 0.05 s; the others stay whole points.
-    CGFloat value=slider.tag==46 ? round(slider.value*20)/20 : round(slider.value);
+    // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
+    // step in 5; the others stay whole points.
+    CGFloat value=slider.tag==46 ? round(slider.value*20)/20
+               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];
@@ -894,7 +900,6 @@
         case 26:key=@"autoLaunchLastApp";break;
         case 27:key=@"adaptiveActivePreviewOnly";break;
         case 28:key=@"keepAliveEnabled";break;
-        case 30:key=@"keepAliveWatchdog";break;
         case 41:key=@"audioGuardEnabled";break;
         case 42:key=@"audioSceneGuardEnabled";break;
         case 36:key=@"hideOrbLandscape";break;
@@ -904,7 +909,13 @@
         default:return;
     }
     SetPref(key,@(sw.isOn));
-    if(sw.tag==28) [[LCOrbitKeepAlive shared] refreshConfiguration];
+    if(sw.tag==28) {
+        [[LCOrbitKeepAlive shared] refreshConfiguration];
+        FMLog(@"keep-alive",sw.isOn?@"on":@"off");
+        // The 保活时长 row exists only while keep-alive is on: rebuild the page
+        // in place (scroll position is kept) so the row appears or leaves now.
+        [self updateSettingsContent];
+    }
     if(sw.tag==36||sw.tag==37) [self draw];
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
     if(sw.tag==24) {

@@ -9,7 +9,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)shared;
 @property(nonatomic,assign,readonly) BOOL running;
 @property(nonatomic,readonly) NSTimeInterval elapsed;
-/// Re-read the enable flag/minutes/watchdog switches after Settings changes.
+/// Re-read the enable flag and minute limit after Settings changes (the
+/// watchdog is always on while a run is active).
 - (void)refreshConfiguration;
 - (void)stop;
 @end
