@@ -182,6 +182,11 @@
     // settings page itself waits for the finger to lift.
     BOOL _holdReady;
     CADisplayLink *_holdWatch;
+    // 1.1.3: the finger is on the bead right now. This is the duplicate-touch
+    // guard (a touch-down that arrives while the finger is still down is the
+    // same press); every release path clears it, so a tap that follows a swipe
+    // starts a fresh press.
+    BOOL _orbTouching;
     BOOL _wheelActive;
     NSArray *_wheelItems;
     // The live wheel on the settings page: how many slider thumbs are down and
@@ -259,6 +264,7 @@
 - (void)startHoldWatch;
 - (void)stopHoldWatch;
 - (void)tickHoldWatch;
+- (void)clearOrbPress;
 - (void)drawOrb;
 - (void)installEdgeHotspot;
 - (void)removeEdgeHotspot;

@@ -131,6 +131,11 @@
         _isPanning=NO;
         _panIsEdgeSwipe=NO;
         _panPending=NO;
+        // 1.1.3: a cancelled pan means the release will never reach the button
+        // either (another gesture took the touch), so the press ends here. A
+        // failed pan is a plain tap: the button still reports the release and
+        // toggle settles the press, so it is left alone.
+        if(g.state==UIGestureRecognizerStateCancelled) [self clearOrbPress];
         // A drag cancelled mid-move never saved its position: put the bead back on
         // its docked edge now, instead of leaving it floating until the next redraw.
         if(_panIsRepositioning) { _panIsRepositioning=NO; [self drawOrb]; }
@@ -317,23 +322,24 @@
         _panPending=NO;
         // Releasing before the hold matured cancels the press timer, so a short
         // press can't open settings a moment after the finger has gone.
-        _pressGeneration++;
-        [self stopHoldWatch];
+        // 1.1.3: the press is read first and then cleared in one place, so a swipe
+        // (wheel, move, drawer pull) can no longer leave a press time behind that
+        // the next tap would read as a hold.
+        NSTimeInterval held=_orbTouchAt>0 ? CACurrentMediaTime()-_orbTouchAt : 0;
         BOOL holdBuzz=_holdReady;
-        _holdReady=NO;
+        _pressGeneration++;
+        [self clearOrbPress];
         // A press that never really travelled is a tap or a hold, never a swipe.
         // The pan cancelled the button's touch-up, so both are settled here.
         CGFloat tapDX=fabs(p.x-_panStartPoint.x);
         CGFloat tapDY=fabs(p.y-_panStartPoint.y);
         if(tapDX<6 && tapDY<6 && !_wheelActive) {
-            NSTimeInterval held=_orbTouchAt>0 ? CACurrentMediaTime()-_orbTouchAt : 0;
             BOOL buzz=holdBuzz;
             _pressGeneration++;      // cancel the press timer in either case
-            _orbTouchAt=0;
             if((buzz || held>=FMHoldOpenSeconds) && !self.isOpen && !_morphActive && !self.settingsScreen) {
                 // Held still long enough: the bead keeps its place, settings open.
                 _suppressToggleAt=CACurrentMediaTime()+3;
-                FMLog(@"gesture",@"hold-open");
+                FMLog(@"gesture",[NSString stringWithFormat:@"hold-open %.2fs buzz=%d",held,(int)buzz]);
                 if(!buzz) FMHaptic(UIImpactFeedbackStyleHeavy,.9);
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.10*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
                     [self openSettingsPresented];

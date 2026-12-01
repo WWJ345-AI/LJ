@@ -197,14 +197,20 @@
     // A touch-down that arrives while a press is still being held is the same
     // press — the button gets rebuilt under the finger, and starting the clock
     // again would buzz a second time and make the release look like a quick tap.
+    // 1.1.3: the guard is the _orbTouching flag, which every release path clears.
+    // The old bare five-second window also caught a *new* tap that followed a
+    // swipe: that tap got no clock and no buzz, and the press time left over from
+    // the swipe read as a hold on release, so a quick tap opened the settings.
+    // The window stays only as a fallback for a release that was never reported.
     NSTimeInterval sincePress=_orbTouchAt>0 ? CACurrentMediaTime()-_orbTouchAt : -1;
-    if(sincePress>=0 && sincePress<5.0) {
-        FMLog(@"gesture",@"hold-dup-touch");
+    if(_orbTouching && sincePress>=0 && sincePress<5.0) {
+        FMLog(@"gesture",[NSString stringWithFormat:@"hold-dup-touch %.2fs",sincePress]);
         return;
     }
     _orbTouchAt=CACurrentMediaTime();
     _pressGeneration++;
     _holdReady=NO;
+    _orbTouching=YES;
     // Reset the swipe bookkeeping with every new touch. These fields are normally
     // cleared when a pan begins, but a plain tap never begins one — so the
     // distances left behind by the previous swipe (often a long sideways pull into
@@ -246,6 +252,18 @@
     [_holdWatch invalidate];
     _holdWatch=nil;
 }
+// 1.1.3: one place that ends a press on the bead. Called from every release
+// path: the button's own touch-up (toggle), the pan's release or cancel, and
+// the settings page opening. Before, a swipe (wheel, move, drawer pull) left
+// the press time on record, and the next tap within five seconds was taken as
+// the same press: no clock, no buzz, and the stale time then read as a hold on
+// release and opened the settings.
+- (void)clearOrbPress {
+    _orbTouchAt=0;
+    _holdReady=NO;
+    _orbTouching=NO;
+    [self stopHoldWatch];
+}
 - (void)tickHoldWatch {
     if(_orbTouchAt<=0) { [self stopHoldWatch]; return; }
     if(_wheelActive) { FMLog(@"gesture",@"hold-cancel-wheel"); [self stopHoldWatch]; return; }
@@ -259,7 +277,7 @@
     if(held<FMHoldOpenSeconds) return;
     // Long enough under the finger: buzz now, open the page on release.
     _holdReady=YES;
-    FMLog(@"gesture",@"hold-buzz");
+    FMLog(@"gesture",[NSString stringWithFormat:@"hold-buzz %.2fs",held]);
     FMHaptic(UIImpactFeedbackStyleHeavy,.9);
     [self stopHoldWatch];
 }

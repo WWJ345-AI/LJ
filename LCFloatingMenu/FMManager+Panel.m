@@ -90,13 +90,12 @@
     // buzz never came, the duration alone still decides.
     NSTimeInterval held=_orbTouchAt>0 ? CACurrentMediaTime()-_orbTouchAt : 0;
     BOOL buzz=_holdReady;
-    _holdReady=NO;
-    _orbTouchAt=0;
+    // 1.1.3: read first, then clear in one place, so no press time is left behind.
+    [self clearOrbPress];
     _pressGeneration++;
-    [self stopHoldWatch];
     if((buzz || held>=FMHoldOpenSeconds) && !self.isOpen && !_morphActive && !self.settingsScreen && !_wheelActive) {
         _suppressToggleAt=CACurrentMediaTime()+3;
-        FMLog(@"gesture",@"hold-open");
+        FMLog(@"gesture",[NSString stringWithFormat:@"hold-open %.2fs buzz=%d",held,(int)buzz]);
         if(!buzz) FMHaptic(UIImpactFeedbackStyleHeavy,.9);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.10*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             [self openSettingsPresented];

@@ -45,9 +45,7 @@
         [self removePanel];
         // The page covers the screen: park the bead and stop every press clock so a
         // finger resting where the bead used to be cannot keep buzzing on top of it.
-        [self stopHoldWatch];
-        _holdReady=NO;
-        _orbTouchAt=0;
+        [self clearOrbPress];
         if(self.orb) {
             self.orb.hidden=YES;
             self.orb.userInteractionEnabled=NO;
@@ -73,9 +71,7 @@
 }
 - (void)openSettingsInScene:(UIWindowScene *)scene {
     if(self.settingsWindow || !scene) return;
-    [self stopHoldWatch];
-    _holdReady=NO;
-    _orbTouchAt=0;
+    [self clearOrbPress];
     if(!self.orbitContext) self.orbitContext=[LCOrbitCore sharedCore].context;
     // The Guest is still running, but its window must not receive any taps
     // while native navigation is open. This is a separate opaque UIWindow.
