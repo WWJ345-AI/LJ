@@ -139,7 +139,7 @@
         // A drag cancelled mid-move never saved its position: put the bead back on
         // its docked edge now, instead of leaving it floating until the next redraw.
         if(_panIsRepositioning) { _panIsRepositioning=NO; [self drawOrb]; }
-        if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; }
+        if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; _wheelOuterItems=nil; }
         [self scheduleOrbFade];
         return;
     }
@@ -179,7 +179,7 @@
         _panIsInwardPull=NO;
         _panIsEdgeSwipe=NO;
         _panPending=NO;
-        if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; }
+        if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; _wheelOuterItems=nil; }
         // The direction is decided by the first real movement: up/down moves the
         // bead, sideways opens the wheel. The press timer stays valid until that
         // decision, so trembling on the bead is still a hold.
@@ -237,6 +237,10 @@
                     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
                     wheel.previewMode=NO;
                     [self applyWheelSettingsTo:wheel];
+                    // 1.1.8: with the switch on, the bigger circle takes the
+                    // candidates the inner ring left over.
+                    wheel.outerItems = BoolPref(@"wheelSecondRing",NO)
+                        ? [self wheelOuterPoolWithInnerCount:(NSInteger)_wheelItems.count] : @[];
                     [wheel beginInView:self.overlayView
                                 center:self.orb.center
                                  items:_wheelItems
@@ -366,13 +370,18 @@
                 LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
                 NSInteger tier=wheel.tier;
                 NSInteger index=wheel.hoverIndex;
+                NSInteger outerIndex=wheel.hoverOuterIndex;
                 [wheel cancel];
                 NSArray *items=_wheelItems;
+                NSArray *outerItems=_wheelOuterItems;
                 _wheelItems=nil;
+                _wheelOuterItems=nil;
                 if(tier>=1) {
-                    // Pushed past the ring: the desktop strip.
+                    // Pushed past the outermost ring: the desktop strip.
                     FMLog(@"edge-swipe",@"wheel-home");
                     [self goHomeSwipe];
+                } else if(outerIndex>=0 && outerIndex<(NSInteger)outerItems.count) {
+                    [self activateWheelTask:outerItems[(NSUInteger)outerIndex][@"payload"]];
                 } else if(index>=0 && index<(NSInteger)items.count) {
                     [self activateWheelTask:items[(NSUInteger)index][@"payload"]];
                 } else {

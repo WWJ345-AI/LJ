@@ -150,6 +150,7 @@
 - (void)updateWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
 - (CGPoint)wheelPreviewCenterInHost:(UIView *)host;
 - (NSArray *)wheelItemsWithCount:(NSInteger)want;
+- (NSArray *)wheelOuterPoolWithInnerCount:(NSInteger)want;
 @end
 
 // ---------------------------------------------------------------------------
@@ -192,6 +193,12 @@
     CFTimeInterval _holdDownAt, _holdBuzzAt;
     BOOL _wheelActive;
     NSArray *_wheelItems;
+    // 1.1.8: the second ring's items (the pool the inner ring did not take).
+    NSArray *_wheelOuterItems;
+    // 1.1.8: the candidate pool wheelItemsWithCount: just scanned (icons
+    // included), handed to wheelOuterPoolWithInnerCount: so the disk is read
+    // once per wheel; cleared as soon as it is taken.
+    NSDictionary *_wheelCandidatePool;
     // The live wheel on the settings page: how many slider thumbs are down and
     // which hide request is the current one, so an old request cannot dismiss
     // a preview a newer touch has just brought back.

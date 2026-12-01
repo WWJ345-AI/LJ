@@ -11,8 +11,11 @@
 }
 // The count is a parameter so the settings preview can show a value the slider
 // is still deciding on, before it has been written anywhere.
-- (NSArray *)wheelItemsWithCount:(NSInteger)want {
-    want=(NSInteger)Clamp((CGFloat)want,4,8);
+// 1.1.8: the ring and the second ring draw from one candidate pool, so the
+// two lanes can never show the same app. live = running tasks in multitask
+// order (flagged, so the wheel can dot them); idle = launchable apps, in the
+// recency order from idleAppsInRecencyOrder below.
+- (NSDictionary *)wheelCandidates {
     NSMutableSet<NSString*> *seen=[NSMutableSet set];
     // Apps already in a multitask window.
     NSMutableArray *live=[NSMutableArray array];
@@ -25,11 +28,11 @@
         }
         UIImage *icon=FMWheelIconForTask(task);
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
-        [live addObject:@{@"icon":icon,@"title":task[@"title"]?:@"",@"payload":task}];
+        [live addObject:@{@"icon":icon,@"title":task[@"title"]?:@"",@"payload":task,@"live":@YES}];
     }
     // Apps that are not up yet, so the ring can launch something new.
     NSMutableArray *idle=[NSMutableArray array];
-    for(NSDictionary *app in [LCOrbitGuestService installedApps]) {
+    for(NSDictionary *app in [self idleAppsInRecencyOrder]) {
         if(![app[@"launchable"] boolValue]) continue;
         NSString *key=app[@"path"];
         if([key isKindOfClass:NSString.class]&&key.length) {
@@ -40,10 +43,52 @@
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
         [idle addObject:@{@"icon":icon,@"title":app[@"title"]?:@"",@"payload":app}];
     }
-    // Running apps hold the middle of the arc and the idle ones take both ends,
-    // so the ring reads at a glance as "these are up, everything else is spare".
-    NSInteger liveUsed=MIN((NSInteger)live.count,want);
-    NSInteger total=MIN(want,liveUsed+(NSInteger)idle.count);
+    return @{@"live":live,@"idle":idle};
+}
+
+// 1.1.8: the fallback queue for empty ring slots follows the module's own
+// "recently opened" list (recentOpenedAppKeys) instead of the raw install
+// scan. The apps from the last session then stay on the wheel across a
+// restart, and a just-closed app lingers instead of vanishing; entries that
+// are not in the list (fresh installs) keep the install order behind them.
+- (NSArray *)idleAppsInRecencyOrder {
+    NSMutableArray *apps=[NSMutableArray array];
+    for(NSDictionary *app in [LCOrbitGuestService installedApps])
+        if([app[@"launchable"] boolValue]) [apps addObject:app];
+    if(apps.count<2) return apps;
+    id preference=[HostDefaults() objectForKey:Pref(@"recentOpenedAppKeys")];
+    NSArray *recent=[preference isKindOfClass:NSArray.class]?preference:@[];
+    if(recent.count==0) return apps;
+    NSMutableDictionary<NSString *,NSNumber *> *recentRank=[NSMutableDictionary dictionaryWithCapacity:recent.count];
+    for(NSUInteger i=0;i<recent.count;i++) {
+        NSString *key=recent[i];
+        if([key isKindOfClass:NSString.class]&&key.length&&!recentRank[key]) recentRank[key]=@(i);
+    }
+    if(recentRank.count==0) return apps;
+    // The comparator is not guaranteed stable, so the install order is kept
+    // explicitly: apps with the same recency rank stay where the scan put them.
+    NSMutableDictionary<NSValue *,NSNumber *> *installRank=[NSMutableDictionary dictionaryWithCapacity:apps.count];
+    for(NSUInteger i=0;i<apps.count;i++)
+        installRank[[NSValue valueWithPointer:(__bridge const void *)apps[i]]]=@(i);
+    NSMutableArray *sorted=[apps mutableCopy];
+    [sorted sortUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b) {
+        NSNumber *ra=recentRank[FMAppKey(a)]?:nil, *rb=recentRank[FMAppKey(b)]?:nil;
+        NSUInteger indexA=ra?ra.unsignedIntegerValue:NSNotFound;
+        NSUInteger indexB=rb?rb.unsignedIntegerValue:NSNotFound;
+        if(indexA!=indexB) return indexA<indexB?NSOrderedAscending:NSOrderedDescending;
+        NSNumber *ma=installRank[[NSValue valueWithPointer:(__bridge const void *)a]];
+        NSNumber *mb=installRank[[NSValue valueWithPointer:(__bridge const void *)b]];
+        NSUInteger manualA=ma?ma.unsignedIntegerValue:NSNotFound;
+        NSUInteger manualB=mb?mb.unsignedIntegerValue:NSNotFound;
+        return manualA<manualB?NSOrderedAscending:manualA>manualB?NSOrderedDescending:NSOrderedSame;
+    }];
+    return sorted;
+}
+
+// Running apps hold the middle of the arc and the idle ones take both ends,
+// so the ring reads at a glance as "these are up, everything else is spare".
+// Both rings assemble their share with this one shape.
+- (NSArray *)arrangeLive:(NSArray *)live idle:(NSArray *)idle liveUsed:(NSInteger)liveUsed total:(NSInteger)total {
     NSInteger prefix=(total-liveUsed)/2;
     NSMutableArray *items=[NSMutableArray array];
     NSInteger idleCursor=0;
@@ -55,6 +100,37 @@
     // No desktop glyph in the ring: the pull past the outer line is the only
     // way to go home now.
     return items;
+}
+
+- (NSArray *)wheelItemsWithCount:(NSInteger)want {
+    want=(NSInteger)Clamp((CGFloat)want,4,8);
+    NSDictionary *pool=[self wheelCandidates];
+    // Hand the scan over to the second ring, which is asked next.
+    _wheelCandidatePool=pool;
+    NSArray *live=pool[@"live"], *idle=pool[@"idle"];
+    NSInteger liveUsed=MIN((NSInteger)live.count,want);
+    NSInteger total=MIN(want,liveUsed+(NSInteger)idle.count);
+    return [self arrangeLive:live idle:idle liveUsed:liveUsed total:total];
+}
+
+// 1.1.8: what the inner ring did not take, same priority — leftover running
+// apps first (centred on the outer arc), then the recency/idle queue. The
+// wheel lays out only what the bigger circle fits, so a few extras are fine.
+// It reuses the pool the inner ring just scanned; called on its own it scans.
+- (NSArray *)wheelOuterPoolWithInnerCount:(NSInteger)want {
+    want=(NSInteger)Clamp((CGFloat)want,4,8);
+    NSDictionary *pool=_wheelCandidatePool?:[self wheelCandidates];
+    _wheelCandidatePool=nil;
+    NSArray *live=pool[@"live"], *idle=pool[@"idle"];
+    NSInteger liveUsed=MIN((NSInteger)live.count,want);
+    NSInteger innerIdle=MIN((NSInteger)idle.count,want-liveUsed);
+    NSArray *restLive=liveUsed<(NSInteger)live.count
+        ? [live subarrayWithRange:NSMakeRange((NSUInteger)liveUsed,(NSUInteger)(live.count-liveUsed))] : @[];
+    NSArray *restIdle=innerIdle<(NSInteger)idle.count
+        ? [idle subarrayWithRange:NSMakeRange((NSUInteger)innerIdle,(NSUInteger)(idle.count-innerIdle))] : @[];
+    NSInteger outerLive=MIN((NSInteger)restLive.count,16);
+    NSInteger outerTotal=MIN(16,outerLive+(NSInteger)restIdle.count);
+    return [self arrangeLive:restLive idle:restIdle liveUsed:outerLive total:outerTotal];
 }
 - (void)activateWheelTask:(NSDictionary *)task {
     if(![task isKindOfClass:NSDictionary.class]) return;
@@ -152,8 +228,15 @@
                            hint:@"按住拖动，屏幕上会显示真实大小的转盘；松手后停 1.5 秒消失"];
 }
 - (void)settingArcGapRow:(UIStackView *)s {
+    // 1.1.8: with the second ring on, the strip measures from the outer ring,
+    // so the value label follows the switch (the row is rebuilt on toggle).
+    BOOL secondRing=BoolPref(@"wheelSecondRing",NO);
     [self settingWheelLiveSlider:s title:@"黄弧距离" key:@"wheelArcGap" min:20 max:110 def:48 tag:43
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"离圈 %.0f 点",v];}
+                         format:^NSString *(CGFloat v){
+                             return secondRing
+                                 ? [NSString stringWithFormat:@"离外圈 %.0f 点",v]
+                                 : [NSString stringWithFormat:@"离圈 %.0f 点",v];
+                         }
                            hint:@"按住拖动，屏幕上的黄弧会跟着内外移动；数值越小越贴近图标"];
 }
 // Left stop = follow the ring; anything else is a fixed size in points. The
@@ -211,6 +294,7 @@
     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
     wheel.previewMode=YES;
     [self applyWheelSettingsTo:wheel];
+    wheel.outerItems=BoolPref(@"wheelSecondRing",NO) ? [self wheelOuterPoolWithInnerCount:(NSInteger)items.count] : @[];
     [wheel beginInView:host
                 center:[self wheelPreviewCenterInHost:host]
                  items:items
@@ -244,6 +328,7 @@
     NSArray *items=[self wheelItemsWithCount:(NSInteger)value];
     if(items.count==0) return;
     [self applyWheelSettingsTo:wheel];
+    wheel.outerItems=BoolPref(@"wheelSecondRing",NO) ? [self wheelOuterPoolWithInnerCount:(NSInteger)items.count] : @[];
     [wheel beginInView:host
                 center:[self wheelPreviewCenterInHost:host]
                  items:items

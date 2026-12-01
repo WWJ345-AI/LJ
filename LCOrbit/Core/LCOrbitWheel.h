@@ -32,8 +32,18 @@ NS_ASSUME_NONNULL_BEGIN
 // arc keep a minimum of air between them.
 @property(nonatomic, readonly) BOOL iconSizeCapped;
 
+// 1.1.8: an optional second, larger ring of extra apps, 48 points outside the
+// first. Set before beginInView:…; the wheel lays out inner × 1.4 of them,
+// rounded (4→6 … 8→11), capped at 12, by the same rules as the first.
+@property(nonatomic, copy, nullable) NSArray<NSDictionary *> *outerItems;
+// -1 unless the finger is on an outer-ring icon; otherwise the index into
+// outerItems of the highlighted one. Read together with tier and hoverIndex
+// on release: tier 1 means home, hoverOuterIndex wins over hoverIndex.
+@property(nonatomic, readonly) NSInteger hoverOuterIndex;
+
 // items: @{@"icon": UIImage, @"title": NSString, @"payload": id}
-// An item may also carry @"dock": @YES to be pinned to the bottom of the arc,
+// An item may also carry @"live": @YES (a running app: a small dot marks it),
+// @"dock": @YES to be pinned to the bottom of the arc,
 // and @"background": UIColor to sit on a disc. radius is the ring radius in
 // points; icon size, icon spacing and the dead zone all scale with it, so one
 // number grows or shrinks the whole wheel as a piece.

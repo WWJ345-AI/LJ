@@ -343,6 +343,8 @@
     // 1.1.1: on = an inward swipe builds no ring and goes home on release.
     // Off = the 1.1.0 behaviour, unchanged.
     [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
+    // 1.1.8: a second, larger ring of extra apps. Off = exactly the 1.1.7 wheel.
+    [self settingSwitch:s title:@"第二圈应用（转盘外圈）" key:@"wheelSecondRing" defaultValue:NO tag:47];
     // 1.1.5: how long the bead must be held before the buzz, and before a release
     // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
     // so nothing changes until the thumb moves.
@@ -905,6 +907,7 @@
         case 36:key=@"hideOrbLandscape";break;
         case 37:key=@"orbHidden";break;
         case 45:key=@"wheelDirectHome";break;
+        case 47:key=@"wheelSecondRing";break;
         case 4:key=AppPref();break;
         default:return;
     }
@@ -918,6 +921,12 @@
     }
     if(sw.tag==36||sw.tag==37) [self draw];
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
+    if(sw.tag==47) {
+        FMLog(@"wheel-second-ring",sw.isOn?@"on":@"off");
+        // The 黄弧距离 hint measures from the outer ring while the second ring
+        // is on: rebuild in place (scroll position kept) so the text follows.
+        [self updateSettingsContent];
+    }
     if(sw.tag==24) {
         FMLog(@"lock-ban-right-landscape",sw.isOn?@"on":@"off");
     }
@@ -1078,6 +1087,7 @@
     FMStagePreference(@"hapticStrength",@(.5));
     FMCommitStagedPreferences();
     SetPref(@"recentAppsFirst",@NO);
+    SetPref(@"wheelSecondRing",@NO);
     SetPref(@"appearanceMode",@(0));
     SetPref(@"unlockOrientation",@YES);
     SetPref(@"lockBanRightLandscape",@YES);

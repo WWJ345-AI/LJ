@@ -118,7 +118,7 @@
     @try {
     // A hold that armed or just finished dragging must not also open the menu.
     if(!forceMenu && CACurrentMediaTime()<_suppressToggleAt) return;
-    if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; }
+    if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; _wheelOuterItems=nil; }
     // A drag or settle already owns the drawer; its release decides the state.
     if(_morphActive) return;
     [self stopDropletPull];
