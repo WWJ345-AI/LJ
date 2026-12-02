@@ -456,8 +456,7 @@
 - (void)edgeWheelRebuild;
 - (void)edgeWheelRefreshLive;
 - (void)edgeWheelSettingsRows:(UIStackView *)s;
-- (void)edgeWheelBackdropRow:(UIStackView *)s;
-- (void)edgeWheelBackdropChanged:(UISegmentedControl *)segment;
+// 1.2.1：弧后预览固定卡片堆叠，「后台显示形式」那行开关拆掉了（edgeWheelBackdropRow / edgeWheelBackdropChanged 已删）。
 - (NSString *)edgeWheelFlatText:(CGFloat)value;
 - (NSString *)edgeWheelIconText:(CGFloat)value;
 - (NSString *)edgeWheelCountText:(NSInteger)inner;

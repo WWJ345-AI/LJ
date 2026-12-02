@@ -123,7 +123,7 @@
 
     LCOrbitEdgeWheel *wheel=[LCOrbitEdgeWheel sharedWheel];
     wheel.previewMode=NO;
-    wheel.backdropGrid=BoolPref(@"wheelBackdropGrid",NO);
+    wheel.backdropGrid=NO;
     wheel.backdropTasks=[self edgeWheelBackdropTasks];
     FMEdgeWheelConfig config=[self edgeWheelConfig];
     [wheel beginInView:host
@@ -166,7 +166,7 @@
     LCOrbitEdgeWheel *wheel=[LCOrbitEdgeWheel sharedWheel];
     if(!wheel.isActive || wheel.previewMode || !self.overlayView) return;
     wheel.previewMode=NO;
-    wheel.backdropGrid=BoolPref(@"wheelBackdropGrid",NO);
+    wheel.backdropGrid=NO;
     wheel.backdropTasks=[self edgeWheelBackdropTasks];
     FMEdgeWheelConfig config=[self edgeWheelConfig];
     [wheel beginInView:self.overlayView
@@ -277,7 +277,7 @@
     [self openSettings];
 }
 
-// ---- 设置页：五根滑杆（拖动时实时预览）+ 后台显示形式（只有多任务开着才有）
+// ---- 设置页：五根滑杆（拖动时实时预览）。弧后预览固定卡片堆叠，没有开关。
 
 - (NSString *)edgeWheelCountText:(NSInteger)inner {
     return [NSString stringWithFormat:@"%ld 个（外排 %ld）",(long)inner,(long)FMEdgeWheelOuterCount(inner)];
@@ -306,48 +306,11 @@
                       format:^NSString *(CGFloat v){return [self edgeWheelFlatText:v];}];
     [self settingValueSlider:s title:@"距离（推多远回桌面）" key:@"wheelHomeDistance" min:20 max:120 def:60 tag:54
                       format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}];
-    // 多任务开着：弧后面垫后台预览，所以才有「显示形式」可选；关着就是纯启动器，这一行没意义。
-    if([LCOrbitMultitask isEnabled]) [self edgeWheelBackdropRow:s];
+    // 1.2.1：弧后预览固定卡片堆叠，不再给用户选（原来那行「后台显示形式 iPhone/iPad」是多出来的开关，拆了）。
     [self note:(@"按住滑杆拖动，屏幕边上会实时画出真实的弧。外排自动是内排的 1.4 倍；放不下会自动把图标缩小一点，不会丢图标。小弧的位置靠按住它上下拖来挪，松手贴到离得近的那条边、高度记住。") in:s];
     [self note:([LCOrbitMultitask isEnabled]
-        ? @"多任务开着：拉出来的图标里带正在运行的任务，弧后面垫一层后台预览，滑到哪个任务哪张卡片亮。"
+        ? @"多任务开着：拉出来的图标里带正在运行的任务，弧后面垫一层后台预览（卡片堆叠），滑到哪个任务哪张卡片亮。"
         : @"多任务关着：轮盘就是纯启动器列表，只有能启动的 App，弧后面不垫预览。想要后台切换，把上面「开启多任务」打开。") in:s];
-}
-
-// 后台显示形式：轮盘展开时弧后面显示正在运行的任务，iPhone 是卡片堆叠，iPad 是网格。
-- (void)edgeWheelBackdropRow:(UIStackView *)s {
-    UIView *row=[UIView new];
-    row.translatesAutoresizingMaskIntoConstraints=NO;
-    [row.heightAnchor constraintEqualToConstant:52].active=YES;
-    UILabel *title=[self label:@"后台显示形式" size:15 weight:UIFontWeightMedium];
-    title.translatesAutoresizingMaskIntoConstraints=NO;
-    [row addSubview:title];
-    UISegmentedControl *segment=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
-    segment.selectedSegmentIndex=BoolPref(@"wheelBackdropGrid",NO)?1:0;
-    segment.accessibilityLabel=@"轮盘后台显示形式：iPhone 卡片堆叠，iPad 网格";
-    segment.translatesAutoresizingMaskIntoConstraints=NO;
-    [segment addTarget:self action:@selector(edgeWheelBackdropChanged:) forControlEvents:UIControlEventValueChanged];
-    [row addSubview:segment];
-    [NSLayoutConstraint activateConstraints:@[
-        [title.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16],
-        [title.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [title.trailingAnchor constraintLessThanOrEqualToAnchor:segment.leadingAnchor constant:-12],
-        [segment.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
-        [segment.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [segment.widthAnchor constraintEqualToConstant:150]
-    ]];
-    UIView *card=FMCreateGroupedCard(@[row],16);
-    if(card) [s addArrangedSubview:card];
-    [self note:@"轮盘展开时，弧后面显示正在运行的任务：iPhone 是卡片堆叠，iPad 是网格铺开；滑到哪个任务，哪张卡片亮。" in:s];
-}
-
-- (void)edgeWheelBackdropChanged:(UISegmentedControl *)segment {
-    BOOL grid=(segment.selectedSegmentIndex==1);
-    SetPref(@"wheelBackdropGrid",@(grid));
-    FMLog(@"edge-wheel",grid?@"backdrop=grid":@"backdrop=cards");
-    LCOrbitEdgeWheel *wheel=[LCOrbitEdgeWheel sharedWheel];
-    if(wheel.isActive && wheel.previewMode)
-        [wheel refreshBackdropWithGrid:grid tasks:[self edgeWheelBackdropTasks]];
 }
 
 // 和转盘那套预览同构：按下滑杆 → 在设置窗口上画出展开的弧；拖动 → 就地重排；松手 1.5 秒后消失。
@@ -384,7 +347,7 @@
     NSArray *items=[self edgeWheelItemsWithConfig:config];
     if(items.count==0) return;
     LCOrbitEdgeWheel *wheel=[LCOrbitEdgeWheel sharedWheel];
-    wheel.backdropGrid=BoolPref(@"wheelBackdropGrid",NO);
+    wheel.backdropGrid=NO;
     wheel.backdropTasks=[self edgeWheelBackdropTasks];
     [wheel beginPreviewInView:host
                         anchor:[self edgeWheelAnchor]
