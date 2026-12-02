@@ -258,6 +258,9 @@
     CGPoint _railStartCenter;
     NSInteger _railIntent;
     CGFloat _railMaxProgress;
+    BOOL _railHomeBuzzed;              // 这次拖动里「推到外侧」那一下震过没有
+    NSInteger _railPreviewTouches;     // 设置页有几根手指按在弧轨滑杆上
+    NSUInteger _railPreviewGeneration; // 预览的第几代，延迟消失时用来防串
 }
 
 // ---- 分类实现的方法声明（拆分前都在同一个 @implementation 里，跨分类调用需要可见声明） ----
@@ -456,6 +459,17 @@
 - (void)railPan:(UIPanGestureRecognizer *)g;
 - (void)railHold:(UILongPressGestureRecognizer *)g;
 - (void)railModeRow:(UIStackView *)s;
+- (NSArray *)railItemsWithCount:(NSInteger)want;
+- (void)railRebuild;
+- (void)railSettingsRows:(UIStackView *)s;
+- (NSString *)railFlatText:(CGFloat)value;
+- (void)railResetAnchorRow:(UIStackView *)s;
+- (void)attachRailPreviewToSlider:(UISlider *)slider;
+- (void)showRailPreview;
+- (void)updateRailPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
+- (void)hideRailPreview;
+- (NSDictionary *)wheelCandidates;
+- (NSArray *)arrangeLive:(NSArray *)live idle:(NSArray *)idle liveUsed:(NSInteger)liveUsed total:(NSInteger)total;
 - (void)railModeChanged:(UISwitch *)toggle;
 - (void)closeApp:(NSDictionary *)app sender:(UIControl *)sender collapse:(BOOL)collapse;
 - (void)closeTaskFromButton:(UIControl *)sender;

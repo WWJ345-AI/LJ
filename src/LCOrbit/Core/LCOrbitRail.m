@@ -1,10 +1,18 @@
 // LCOrbitRail.m — 画一套「贴边小弧 → 图标弧轨」的东西。只画，不接触摸。
 #import "LCOrbitRail.h"
 
+// 手指离圆心超过 R + 这么多，就算推到了图标外侧（松手回桌面）。
+static const CGFloat kRailHomeGap = 44;
+// 手指离弧线（径向）不超过这么宽，就算压在这个图标上。
+static inline CGFloat RailHoverBand(FMRailGeometry g) { return g.iconSize * .5 + 12; }
 static inline CGFloat RailClamp(CGFloat x, CGFloat a, CGFloat b) { return fmax(a, fmin(b, x)); }
 static inline CGFloat RailSmooth(CGFloat x) { x=RailClamp(x,0,1); return x*x*(3-2*x); }
 static inline CGPoint RailLerp(CGPoint a, CGPoint b, CGFloat t) {
     return CGPointMake(a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t);
+}
+// 右停靠时圆心在 g.centerX；左停靠整条弧镜像，圆心也镜像。
+static inline CGPoint RailCenter(FMRailGeometry g) {
+    return CGPointMake(g.left ? g.width-g.centerX : g.centerX, g.centerY);
 }
 
 FMRailGeometry FMRailGeometryMake(CGFloat width, CGFloat height, UIEdgeInsets insets,
@@ -57,6 +65,24 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
     return 2.0 * (CGFloat)index / (CGFloat)(count - 1) - 1;
 }
 
+// 图标的平均色：光晕跟着它变色。缩成 1 像素读一下就够，结果按图标缓存。
+static UIColor *RailAverageColor(UIImage *image) {
+    if(!image.CGImage) return nil;
+    unsigned char px[4] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(px, 1, 1, 8, 4, space, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if(!ctx) return nil;
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationMedium);
+    CGContextDrawImage(ctx, CGRectMake(0, 0, 1, 1), image.CGImage);
+    CGContextRelease(ctx);
+    CGFloat a = px[3] / 255.f;
+    if (a < .05f) return nil;
+    return [UIColor colorWithRed:(px[0] / 255.f) / a
+                           green:(px[1] / 255.f) / a
+                            blue:(px[2] / 255.f) / a alpha:1];
+}
+
 // ---------------------------------------------------------------------------
 
 @interface LCOrbitRail ()
@@ -65,7 +91,8 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
 @property(nonatomic,strong) CAShapeLayer *trackLayer;
 @property(nonatomic,strong) CAShapeLayer *haloLayer;
 @property(nonatomic,strong) NSMutableArray<UIView *> *cells;
-@property(nonatomic,copy) NSArray<NSDictionary *> *items;
+@property(nonatomic,strong) NSMutableDictionary<NSNumber *,UIColor *> *colorCache;
+@property(nonatomic,strong) NSArray<NSDictionary *> *items;
 @property(nonatomic,assign) FMRailGeometry geometry;
 @property(nonatomic,assign) CGFloat progress;
 @property(nonatomic,assign) CGFloat anchor;
@@ -73,6 +100,8 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
 @property(nonatomic,assign) NSInteger count;
 @property(nonatomic,assign) CGFloat iconSize;
 @property(nonatomic,assign) CGFloat flat;
+@property(nonatomic,assign) NSInteger hoverIndex;
+@property(nonatomic,assign) NSInteger tier;
 @property(nonatomic,assign,getter=isActive) BOOL active;
 @property(nonatomic,assign) BOOL isOpen;
 @property(nonatomic,strong) CADisplayLink *settleLink;
@@ -88,7 +117,12 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
 }
 
 - (instancetype)init {
-    if((self=[super init])) _cells=[NSMutableArray array];
+    if((self=[super init])) {
+        _cells=[NSMutableArray array];
+        _colorCache=[NSMutableDictionary dictionary];
+        _items=@[];
+        _hoverIndex=-1;
+    }
     return self;
 }
 
@@ -105,7 +139,8 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
     if(!view || view.bounds.size.width<=0 || view.bounds.size.height<=0) return;
     self.active=YES;
     self.left=left;
-    self.anchor=RailClamp(anchor,.12,.88);
+    // 这里必须直接写 ivar：self.anchor= 会再进一次 setAnchor:，1.1.11 就是在这里爆栈闪退的。
+    _anchor=RailClamp(anchor,.12,.88);
     self.items=items?:@[];
     self.count=count;
     self.iconSize=iconSize;
@@ -123,7 +158,7 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
 
     self.haloLayer=[CAShapeLayer layer];
     self.haloLayer.fillColor=UIColor.clearColor.CGColor;
-    self.haloLayer.strokeColor=[self.accentColor colorWithAlphaComponent:.10].CGColor;
+    self.haloLayer.strokeColor=[self.accentColor colorWithAlphaComponent:.12].CGColor;
     self.haloLayer.lineWidth=26;
     self.haloLayer.lineCap=kCALineCapRound;
     self.haloLayer.shadowColor=self.accentColor.CGColor;
@@ -146,10 +181,11 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
     self.handleLayer.strokeColor=[UIColor.whiteColor colorWithAlphaComponent:.62].CGColor;
     self.handleLayer.lineWidth=2.2;
     self.handleLayer.lineCap=kCALineCapRound;
-    self.handleLayer.shadowColor=UIColor.whiteColor.CGColor;
+    self.handleLayer.shadowColor=self.accentColor.CGColor;
     self.handleLayer.shadowOpacity=.45;
-    self.handleLayer.shadowRadius=5;
+    self.handleLayer.shadowRadius=6;
     self.handleLayer.shadowOffset=CGSizeZero;
+    // 小弧本身是白线，光晕是淡彩色的（随呼吸忽明忽暗）。
     // 呼吸只动光晕的浓度，不动 opacity：opacity 是拉开过程中要跟着进度走的。
     CABasicAnimation *breathe=[CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
     breathe.fromValue=@.18;
@@ -164,6 +200,33 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
     [self rebuildCells];
     [self layoutForSize:view.bounds.size insets:view.safeAreaInsets];
     [self applyProgress:0];
+}
+
+- (void)beginPreviewInView:(UIView *)view anchor:(CGFloat)anchor left:(BOOL)left
+                     count:(NSInteger)count iconSize:(CGFloat)iconSize flat:(CGFloat)flat
+                     items:(NSArray<NSDictionary *> *)items {
+    [self beginInView:view anchor:anchor left:left count:count iconSize:iconSize
+                 flat:flat items:items];
+    if(!self.active) return;
+    self.previewMode=YES;
+    [self applyProgress:1];
+}
+
+- (void)previewCount:(NSInteger)count iconSize:(CGFloat)iconSize flat:(CGFloat)flat
+               items:(NSArray<NSDictionary *> *)items {
+    if(!self.active || !self.previewMode) return;
+    BOOL countChanged=(count!=(NSInteger)self.count);
+    self.count=count;
+    self.iconSize=iconSize;
+    self.flat=flat;
+    if(items) self.items=items;
+    if(countChanged) [self rebuildCells];
+    UIView *host=self.stage.superview;
+    if(!host) return;
+    [self applyGeometry:FMRailGeometryMake(host.bounds.size.width,host.bounds.size.height,
+                                           host.safeAreaInsets,self.count,self.iconSize,
+                                           self.flat,self.left,self.anchor)];
+    [self applyProgress:1];
 }
 
 - (void)rebuildCells {
@@ -186,6 +249,8 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
         [self.stage addSubview:cell];
         [self.cells addObject:cell];
     }
+    self.hoverIndex=-1;
+    self.tier=0;
 }
 
 - (void)layoutForSize:(CGSize)size insets:(UIEdgeInsets)insets {
@@ -276,11 +341,107 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
         CGFloat scale=.55+.45*local;
         cell.transform=CGAffineTransformMakeScale(scale,scale);
     }
+    // 收回去的过程里把高亮和「推到外侧」的状态一起清掉，别让收着的图标还放大着。
+    if(p<.98 && (self.hoverIndex!=-1 || self.tier!=0)) {
+        self.hoverIndex=-1;
+        self.tier=0;
+        [self reflectHaloColor:[self accentColor]];
+    }
     self.handleLayer.opacity=(float)(1.0-RailSmooth(RailClamp(p*2.2,0,1)));
     self.trackLayer.opacity=(float)RailSmooth(RailClamp((p-.15)/.6,0,1));
     self.haloLayer.opacity=(float)(RailSmooth(RailClamp((p-.1)/.7,0,1))*.85);
     self.isOpen=p>.98;
 }
+
+// ---- 手指
+
+// 按指尖到圆心的距离分三档：压在弧上 → 选图标；超过 R+44 → 回桌面；其余 → 什么都没选。
+- (void)updatePoint:(CGPoint)point {
+    if(!self.active || self.progress<.98) return;
+    FMRailGeometry g=self.geometry;
+    NSInteger count=(NSInteger)self.cells.count;
+    if(count<=0) return;
+    CGPoint c=RailCenter(g);
+    CGFloat px=g.left ? g.width-point.x : point.x;
+    CGFloat cx=g.left ? g.width-c.x : c.x;   // 等于 g.centerX
+    CGFloat dx=px-cx, dy=point.y-c.y;
+    CGFloat d=sqrtf((float)(dx*dx+dy*dy));
+    NSInteger newTier=(d>g.radius+kRailHomeGap)?1:0;
+    NSInteger index=-1;
+    if(newTier==0 && fabs(d-g.radius)<=RailHoverBand(g)) {
+        // 弧上的点满足 x = cx - R·cos(a)，y = cy + R·sin(a)，所以 a = atan2(dy, -dx)。
+        CGFloat a=atan2f((float)dy,(float)-dx);
+        CGFloat t=RailClamp(a/g.halfAngle,-1,1);
+        index=(NSInteger)llround((t+1)*.5*(CGFloat)(count-1));
+        if(index<0) index=0;
+        if(index>count-1) index=count-1;
+    }
+    if(index!=self.hoverIndex) {
+        self.hoverIndex=index;
+        [self reflectHover];
+    }
+    if(newTier!=self.tier) {
+        self.tier=newTier;
+        [self reflectTier];
+    }
+}
+
+- (UIColor *)colorForIndex:(NSInteger)index {
+    if(index<0 || index>=(NSInteger)self.items.count) return nil;
+    NSNumber *key=@(index);
+    UIColor *cached=self.colorCache[key];
+    if(cached) return cached;
+    id icon=self.items[(NSUInteger)index][@"icon"];
+    UIColor *color=[icon isKindOfClass:UIImage.class] ? RailAverageColor(icon) : nil;
+    if(color) self.colorCache[key]=color;
+    return color;
+}
+
+// 压着的那个图标放大一点；光晕换成它的颜色。
+- (void)reflectHover {
+    NSInteger count=(NSInteger)self.cells.count;
+    NSInteger hover=self.hoverIndex;
+    [UIView animateWithDuration:.14 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+        for(NSInteger i=0;i<count;i++) {
+            CGFloat s=(i==hover)?1.28:1;
+            self.cells[(NSUInteger)i].transform=CGAffineTransformMakeScale(s,s);
+        }
+    } completion:nil];
+    [self reflectHaloColor:[self colorForIndex:hover] ?: [self accentColor]];
+}
+
+- (void)reflectHaloColor:(UIColor *)color {
+    if(!color || !self.haloLayer) return;
+    [CATransaction begin];
+    [CATransaction setAnimationDuration:.2];
+    self.haloLayer.strokeColor=[color colorWithAlphaComponent:.12].CGColor;
+    self.haloLayer.shadowColor=color.CGColor;
+    [CATransaction commit];
+}
+
+// 推到外侧：整条弧往里缩 20 点、图标淡到三成，告诉手指「松手就回桌面」。
+- (void)reflectTier {
+    BOOL home=(self.tier==1);
+    FMRailGeometry g=self.geometry;
+    NSInteger count=(NSInteger)self.cells.count;
+    CGPoint c=RailCenter(g);
+    [UIView animateWithDuration:.18 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+        for(NSInteger i=0;i<count;i++) {
+            CGPoint p=FMRailPointAt(g,FMRailTForIndex(i,g.count));
+            if(home) {
+                CGFloat dx=c.x-p.x, dy=c.y-p.y, len=fmax(1,sqrtf((float)(dx*dx+dy*dy)));
+                p=CGPointMake(p.x+dx/len*20,p.y+dy/len*20);
+            }
+            self.cells[(NSUInteger)i].center=p;
+            self.cells[(NSUInteger)i].alpha=home?.32:1;
+        }
+        self.trackLayer.opacity=home?.10:1;
+    } completion:nil];
+}
+
+// ---- 开合
 
 - (void)setOpenProgress:(CGFloat)progress {
     if(!self.active) return;
@@ -312,7 +473,8 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
 
 - (void)setAnchor:(CGFloat)anchor {
     if(!self.active) return;
-    self.anchor=RailClamp(anchor,.12,.88);
+    // 直接写 ivar：self.anchor= 会再进一次本方法。
+    _anchor=RailClamp(anchor,.12,.88);
     UIView *host=self.stage.superview;
     if(!host) return;
     [self applyGeometry:FMRailGeometryMake(host.bounds.size.width,host.bounds.size.height,
@@ -323,6 +485,7 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
 - (void)reloadItems:(NSArray<NSDictionary *> *)items {
     if(!self.active) return;
     self.items=items?:@[];
+    [self.colorCache removeAllObjects];
     [self rebuildCells];
     UIView *host=self.stage.superview;
     if(host) [self applyGeometry:FMRailGeometryMake(host.bounds.size.width,host.bounds.size.height,
@@ -348,5 +511,8 @@ CGFloat FMRailTForIndex(NSInteger index, NSInteger count) {
     self.active=NO;
     self.isOpen=NO;
     self.progress=0;
+    self.previewMode=NO;
+    self.hoverIndex=-1;
+    self.tier=0;
 }
 @end

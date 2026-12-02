@@ -42,7 +42,10 @@ extern CGFloat FMRailTForIndex(NSInteger index, NSInteger count);
 @property(nonatomic,readonly) BOOL isOpen;
 @property(nonatomic,readonly) FMRailGeometry geometry;
 @property(nonatomic,readonly) CGPoint handlePoint;   // 小弧所在的位置（屏幕坐标）
-// 预览模式：设置页拖滑杆时用，不震动、不自动消失。
+@property(nonatomic,readonly) NSInteger hoverIndex;  // 手指正压着的图标；-1 = 没压着
+@property(nonatomic,readonly) NSInteger tier;        // 0 选图标；1 已推到图标外侧，松手回桌面
+@property(nonatomic,readonly) NSArray<NSDictionary *> *items;
+// 预览模式：设置页拖滑杆时用，直接摆成展开态。
 @property(nonatomic,assign) BOOL previewMode;
 
 - (void)beginInView:(UIView *)view
@@ -52,8 +55,17 @@ extern CGFloat FMRailTForIndex(NSInteger index, NSInteger count);
            iconSize:(CGFloat)iconSize
                flat:(CGFloat)flat
               items:(NSArray<NSDictionary *> *)items;
+// 设置页预览：一上来就是展开态。
+- (void)beginPreviewInView:(UIView *)view anchor:(CGFloat)anchor left:(BOOL)left
+                     count:(NSInteger)count iconSize:(CGFloat)iconSize flat:(CGFloat)flat
+                     items:(NSArray<NSDictionary *> *)items;
+// 预览中滑杆变了：就地重排，不重建。
+- (void)previewCount:(NSInteger)count iconSize:(CGFloat)iconSize flat:(CGFloat)flat
+               items:(NSArray<NSDictionary *> *)items;
 // 0 = 只有那段小弧，1 = 一整列图标。手指拉多少就是多少，松手由调用方补弹簧。
 - (void)setOpenProgress:(CGFloat)progress;
+// 展开后手指的位置（宿主视图坐标）：算出压着哪个图标、是不是推到了外侧。
+- (void)updatePoint:(CGPoint)point;
 // 松手后弹到目标进度（0 收回、1 展开），自己跑一个小弹簧。
 - (void)settleToProgress:(CGFloat)target;
 - (void)setAnchor:(CGFloat)anchor;

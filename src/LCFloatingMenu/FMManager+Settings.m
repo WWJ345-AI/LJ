@@ -328,8 +328,17 @@
 // Gesture rows shared by the settings sheet and the navigation category, so
 // the two pages can never drift apart again.
 - (void)gestureSettingsInStack:(UIStackView *)s {
-    [self section:@"手势" sub:@"全部手势就这四种；下面先定向内滑出不出转盘，再调转盘的应用数、大小、图标、黄弧。" in:s];
-    NSArray *legend=@[
+    // 1.1.13：开了弧轨，图例和下面的滑杆都换成弧轨自己的；微珠那一套一行不动。
+    BOOL rail=[self railModeEnabled];
+    [self section:@"手势" sub:(rail
+        ? @"弧轨模式：只有边上那段小弧能起手，别处照常给 App 用。下面调它的格数、图标和弧度。"
+        : @"全部手势就这四种；下面先定向内滑出不出转盘，再调转盘的应用数、大小、图标、黄弧。") in:s];
+    NSArray *legend=rail ? @[
+        @[@"arrow.left",@"按住往里拉",@"长出一列图标"],
+        @[@"hand.draw",@"沿弧滑",@"压着的放大，松手打开"],
+        @[@"arrow.left.circle",@"推到图标外侧松手",@"回桌面"],
+        @[@"arrow.up.arrow.down",@"上下滑",@"挪小弧位置"],
+        @[@"hand.point.up.left",@"按住不动",@"进设置"]] : @[
         @[@"hand.tap",@"轻点",@"进后台"],
         @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
         @[@"hand.point.up.left",@"按住不动",@"震一下，松手开设置"],
@@ -342,13 +351,18 @@
 
     // 1.1.11：微珠 / 侧拉弧轨二选一。开了弧轨，上面的微珠、转盘就都不出现了。
     [self railModeRow:s];
-    [self note:@"侧拉弧轨还只是骨架：边上那段小弧按住往里拉能拉出一列图标，松手收回；上下滑可以挪位置。图标数量、大小、扁度和「选哪个、怎么回桌面」在后面的版本里补。长按小弧照旧进设置。" in:s];
+    if(rail) [self railSettingsRows:s];
+    [self note:(rail
+        ? @"拉出图标后沿弧滑，压着的图标放大、光晕变成它的颜色，松手就打开；再往里推过图标松手回桌面；没压着松手收回。长按小弧进设置。"
+        : @"侧拉弧轨：开了以后微珠和转盘都不出现，换成屏幕边上一段小弧——按住往里拉出一列图标，沿弧滑选，松手打开；推到图标外侧松手回桌面。长按小弧进设置。") in:s];
 
+    if(!rail) {
     // 1.1.1: on = an inward swipe builds no ring and goes home on release.
     // Off = the 1.1.0 behaviour, unchanged.
     [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
     // 1.1.8: a second, larger ring of extra apps. Off = exactly the 1.1.7 wheel.
     [self settingSwitch:s title:@"第二圈应用（转盘外圈）" key:@"wheelSecondRing" defaultValue:NO tag:47];
+    }
     // 1.1.5: how long the bead must be held before the buzz, and before a release
     // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
     // so nothing changes until the thumb moves.
@@ -359,9 +373,11 @@
     // right now, e.g. "两圈 4 + 4 = 8 个"; off it is the old "N 个".
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [self wheelCountTextForInner:(NSInteger)v];}];
+    if(!rail) {
     [self settingWheelSizeRow:s];
     [self settingIconSizeRow:s];
     [self settingArcGapRow:s];
+    }
 }
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag {
     UIView *row=[self switchRowWithTitle:title key:key defaultValue:def tag:tag];
@@ -456,6 +472,11 @@
         slider.continuous=YES;
         [self attachWheelPreviewToSlider:slider];
     }
+    // 弧轨的三根也一样，每一档都要在手指按着的时候就画出来。
+    if(tag==50 || tag==51 || tag==52) {
+        slider.continuous=YES;
+        [self attachRailPreviewToSlider:slider];
+    }
     slider.translatesAutoresizingMaskIntoConstraints=NO;
     [row addSubview:slider];
     [NSLayoutConstraint activateConstraints:@[
@@ -483,6 +504,8 @@
     if(tag==44) return [self wheelIconSizeText:value];
     if(tag==39) return [self wheelCountTextForInner:(NSInteger)value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
+    if(tag==50) return [NSString stringWithFormat:@"%.0f 个",value];
+    if(tag==52) return [self railFlatText:value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag {
@@ -492,6 +515,9 @@
     if(tag==44) return @"wheelIconSize";
     if(tag==29) return @"keepAliveMinutes";
     if(tag==46) return @"holdOpenSeconds";
+    if(tag==50) return @"railCount";
+    if(tag==51) return @"railIconSize";
+    if(tag==52) return @"railFlat";
     return nil;
 }
 - (void)valueSliderChanged:(UISlider*)slider {
@@ -500,7 +526,8 @@
     // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
     // step in 5; the others stay whole points.
     CGFloat value=slider.tag==46 ? round(slider.value*20)/20
-               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value));
+               :(slider.tag==52 ? round(slider.value*100)/100
+               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value)));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];
@@ -515,6 +542,11 @@
         UISlider *iconSlider=(UISlider *)[self.settingsScreen viewWithTag:44];
         if(iconLabel && slider.tag!=44 && [iconSlider isKindOfClass:UISlider.class])
             iconLabel.text=[self wheelIconSizeText:round(iconSlider.value)];
+        if(slider.tracking) return;
+    }
+    // 1.1.13：弧轨的三根滑杆同款——拖的时候设置页边上的弧跟着变，松手才写。
+    if(slider.tag==50 || slider.tag==51 || slider.tag==52) {
+        [self updateRailPreviewForSlider:slider value:value];
         if(slider.tracking) return;
     }
     SetPref(key,@(value));
@@ -920,6 +952,7 @@
         case 37:key=@"orbHidden";break;
         case 45:key=@"wheelDirectHome";break;
         case 47:key=@"wheelSecondRing";break;
+        case 48:key=@"railLeft";break;
         case 4:key=AppPref();break;
         default:return;
     }
@@ -932,6 +965,11 @@
         [self updateSettingsContent];
     }
     if(sw.tag==36||sw.tag==37) [self draw];
+    if(sw.tag==48) {
+        // 换边要重建小弧：设置页开着时 draw 会早退，所以直接重建。
+        [self railRebuild];
+        FMLog(@"rail",sw.isOn?@"side=left":@"side=right");
+    }
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
     if(sw.tag==47) {
         FMLog(@"wheel-second-ring",sw.isOn?@"on":@"off");

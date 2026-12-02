@@ -7,3 +7,7 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 编译中间产物不入库（dylib 只交付，不进仓库）
+/build/obj/
+/build/out/
