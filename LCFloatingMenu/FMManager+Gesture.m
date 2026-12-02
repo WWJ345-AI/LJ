@@ -239,8 +239,12 @@
                     [self applyWheelSettingsTo:wheel];
                     // 1.1.8: with the switch on, the bigger circle takes the
                     // candidates the inner ring left over.
-                    wheel.outerItems = BoolPref(@"wheelSecondRing",NO)
-                        ? [self wheelOuterPoolWithInnerCount:(NSInteger)_wheelItems.count] : @[];
+                    // 1.1.10: the release below opens from _wheelOuterItems, which
+                    // 1.1.8/1.1.9 never filled (only the wheel got the list), so
+                    // an outer icon highlighted but let go did nothing.
+                    _wheelOuterItems = BoolPref(@"wheelSecondRing",NO)
+                        ? [self wheelOuterPoolWithInnerCount:(NSInteger)_wheelItems.count] : nil;
+                    wheel.outerItems = _wheelOuterItems ?: @[];
                     [wheel beginInView:self.overlayView
                                 center:self.orb.center
                                  items:_wheelItems

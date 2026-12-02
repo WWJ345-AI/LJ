@@ -151,6 +151,9 @@
 - (CGPoint)wheelPreviewCenterInHost:(UIView *)host;
 - (NSArray *)wheelItemsWithCount:(NSInteger)want;
 - (NSArray *)wheelOuterPoolWithInnerCount:(NSInteger)want;
+// 1.1.10: the "转盘应用数" label — with the second ring on it names the split
+// the wheel would build now ("两圈 4 + 4 = 8 个"), otherwise "N 个".
+- (NSString *)wheelCountTextForInner:(NSInteger)inner;
 @end
 
 // ---------------------------------------------------------------------------
@@ -199,6 +202,9 @@
     // included), handed to wheelOuterPoolWithInnerCount: so the disk is read
     // once per wheel; cleared as soon as it is taken.
     NSDictionary *_wheelCandidatePool;
+    // 1.1.10: running + idle apps from the last wheel pool scan; the settings
+    // label reads it to show the two-ring split without scanning again.
+    NSInteger _wheelPoolTotal;
     // The live wheel on the settings page: how many slider thumbs are down and
     // which hide request is the current one, so an old request cannot dismiss
     // a preview a newer touch has just brought back.

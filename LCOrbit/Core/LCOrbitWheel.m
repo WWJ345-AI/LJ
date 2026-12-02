@@ -73,8 +73,12 @@ static const NSInteger kWheelOuterMaxCount = 12;
 
 // inner + outer ≥ total with outer ≤ 1.4 × inner means inner ≥ total / 2.4.
 // The floor of 4 is the slider's left stop; callers pass max ≥ 4.
+// 1.1.10: the bigger circle should also hold more than the inner one whenever
+// the apps allow it, so an even split (10 = 5 + 5) is tipped to 4 + 6; only
+// totals too small for the floor of 4 (8 apps = 4 + 4) stay level.
 + (NSInteger)balancedInnerCountForTotal:(NSInteger)total max:(NSInteger)max {
     NSInteger inner = (NSInteger)ceil((CGFloat)total / (1.0 + kWheelOuterRatio));
+    inner = MIN(inner, (total - 1) / 2);
     return MAX(4, MIN(max, inner));
 }
 

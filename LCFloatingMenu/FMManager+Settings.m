@@ -350,8 +350,11 @@
     // so nothing changes until the thumb moves.
     [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
                           format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
+    // 1.1.10: with the second ring on the thumb only caps the inner ring (the
+    // apps are split between both), so the label says what the two rings hold
+    // right now, e.g. "两圈 4 + 4 = 8 个"; off it is the old "N 个".
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
-                      format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
+                      format:^NSString *(CGFloat v){return [self wheelCountTextForInner:(NSInteger)v];}];
     [self settingWheelSizeRow:s];
     [self settingIconSizeRow:s];
     [self settingArcGapRow:s];
@@ -467,9 +470,14 @@
 - (NSString *)valueSliderTextForTag:(NSInteger)tag value:(CGFloat)value {
     if(tag==29) return [NSString stringWithFormat:@"%.0f 分钟",value];
     if(tag==40) return [NSString stringWithFormat:@"半径 %.0f 点",value];
-    if(tag==43) return [NSString stringWithFormat:@"离圈 %.0f 点",value];
+    // 1.1.10: the strip sits on the outer ring while the second ring is on, so
+    // the label keeps saying so while the thumb moves (the row is built with
+    // that wording; this path is what rewrites it on every step).
+    if(tag==43) return BoolPref(@"wheelSecondRing",NO)
+        ? [NSString stringWithFormat:@"离外圈 %.0f 点",value]
+        : [NSString stringWithFormat:@"离圈 %.0f 点",value];
     if(tag==44) return [self wheelIconSizeText:value];
-    if(tag==39) return [NSString stringWithFormat:@"%.0f 个",value];
+    if(tag==39) return [self wheelCountTextForInner:(NSInteger)value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }

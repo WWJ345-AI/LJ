@@ -109,6 +109,9 @@
     _wheelCandidatePool=pool;
     NSArray *live=pool[@"live"], *idle=pool[@"idle"];
     NSInteger liveCount=(NSInteger)live.count, idleCount=(NSInteger)idle.count;
+    // 1.1.10: remembered for the settings label, which shows the split the
+    // wheel would build now without scanning again.
+    _wheelPoolTotal=liveCount+idleCount;
     // 1.1.9: with the second ring on, the first ring no longer takes its whole
     // quota and leaves the outer one nearly empty — both fill together. With
     // the switch off the quota is the slider, exactly as in 1.1.7.
@@ -144,6 +147,20 @@
     NSInteger outerLive=MIN((NSInteger)restLive.count,16);
     NSInteger outerTotal=MIN(16,outerLive+(NSInteger)restIdle.count);
     return [self arrangeLive:restLive idle:restIdle liveUsed:outerLive total:outerTotal];
+}
+// 1.1.10: the "转盘应用数" label. Off = the old "N 个". On = the thumb only caps
+// the inner ring (the apps are split by balancedInnerCountForTotal), so the
+// label says what the two rings hold right now: "两圈 4 + 4 = 8 个". The pool
+// size is the one the last wheel build scanned; with none yet it scans once.
+- (NSString *)wheelCountTextForInner:(NSInteger)inner {
+    inner=(NSInteger)Clamp((CGFloat)inner,4,8);
+    if(!BoolPref(@"wheelSecondRing",NO)) return [NSString stringWithFormat:@"%ld 个",(long)inner];
+    if(_wheelPoolTotal<=0) [self wheelItemsWithCount:inner];
+    NSInteger total=_wheelPoolTotal;
+    if(total<=0) return [NSString stringWithFormat:@"%ld 个",(long)inner];
+    NSInteger in=MIN(total,[LCOrbitWheel balancedInnerCountForTotal:total max:inner]);
+    NSInteger outer=MIN([LCOrbitWheel outerCountForInnerCount:in],MAX(0,total-in));
+    return [NSString stringWithFormat:@"两圈 %ld + %ld = %ld 个",(long)in,(long)outer,(long)(in+outer)];
 }
 - (void)activateWheelTask:(NSDictionary *)task {
     if(![task isKindOfClass:NSDictionary.class]) return;
