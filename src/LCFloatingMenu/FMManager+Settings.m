@@ -340,6 +340,10 @@
     UIView *legendCard=FMCreateGroupedCard(legendRows,16);
     if(legendCard) [s addArrangedSubview:legendCard];
 
+    // 1.1.11：微珠 / 侧拉弧轨二选一。开了弧轨，上面的微珠、转盘就都不出现了。
+    [self railModeRow:s];
+    [self note:@"侧拉弧轨还只是骨架：边上那段小弧按住往里拉能拉出一列图标，松手收回；上下滑可以挪位置。图标数量、大小、扁度和「选哪个、怎么回桌面」在后面的版本里补。长按小弧照旧进设置。" in:s];
+
     // 1.1.1: on = an inward swipe builds no ring and goes home on release.
     // Off = the 1.1.0 behaviour, unchanged.
     [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];

@@ -251,6 +251,13 @@
     NSInteger _scrubIndex;
     BOOL _scrubActive,_scrubCancelling;
     BOOL _hiddenAppsExpanded;
+    // 侧拉弧轨（1.1.11）：边上那个小热区、它建立时的画布尺寸，以及这次拖动的意图
+    // （0 还没定、1 往里拉展开、2 上下挪位置）。
+    UIView *_railHandle;
+    CGSize _railBuiltSize;
+    CGPoint _railStartCenter;
+    NSInteger _railIntent;
+    CGFloat _railMaxProgress;
 }
 
 // ---- 分类实现的方法声明（拆分前都在同一个 @implementation 里，跨分类调用需要可见声明） ----
@@ -436,6 +443,20 @@
 - (BOOL)usesAdaptiveDrawer;
 - (BOOL)presentAdaptiveDrawer;
 - (void)goHome;
+// 侧拉弧轨
+- (BOOL)railModeEnabled;
+- (NSInteger)railCount;
+- (CGFloat)railIconSize;
+- (CGFloat)railFlat;
+- (BOOL)railLeft;
+- (CGFloat)railAnchor;
+- (CGFloat)railAnchorForY:(CGFloat)y;
+- (void)drawRailHandle;
+- (void)teardownRail;
+- (void)railPan:(UIPanGestureRecognizer *)g;
+- (void)railHold:(UILongPressGestureRecognizer *)g;
+- (void)railModeRow:(UIStackView *)s;
+- (void)railModeChanged:(UISwitch *)toggle;
 - (void)closeApp:(NSDictionary *)app sender:(UIControl *)sender collapse:(BOOL)collapse;
 - (void)closeTaskFromButton:(UIControl *)sender;
 - (void)closePictureInPicture;

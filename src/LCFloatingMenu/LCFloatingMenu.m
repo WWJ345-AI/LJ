@@ -161,8 +161,15 @@
         [self removePanel];
         [self.orb removeFromSuperview];self.orb=nil;
         [self removeEdgeHotspot];
+        [self teardownRail];
         return;
     }
+    // 1.1.11：二选一。开了弧轨，微珠和边缘热区都不出现，屏幕上只剩边上那段小弧。
+    if([self railModeEnabled]) {
+        [self drawRailHandle];
+        return;
+    }
+    [self teardownRail];
     // Parked: the bead is off screen on purpose (landscape, or the manual
     // switch). A transparent strip on the edge brings it back on one tap.
     BOOL landscape=CGRectGetWidth(self.window.bounds)>CGRectGetHeight(self.window.bounds);
