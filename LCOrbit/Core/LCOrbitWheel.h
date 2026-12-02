@@ -41,6 +41,15 @@ NS_ASSUME_NONNULL_BEGIN
 // on release: tier 1 means home, hoverOuterIndex wins over hoverIndex.
 @property(nonatomic, readonly) NSInteger hoverOuterIndex;
 
+// 1.1.9: the second ring's icon count for a first-ring count — inner × 1.4
+// rounded, capped at 12 — the one place the ratio lives.
++ (NSInteger)outerCountForInnerCount:(NSInteger)inner;
+// 1.1.9: how many of `total` candidates the first ring should take when the
+// second ring is on, so neither ring ends up nearly empty: ceil(total / 2.4)
+// (the inner share that leaves the outer's 1.4× its room), at least 4, at
+// most `max` (the slider). 8 apps → 4 + 4; 14 and up → slider + 1.4×, as before.
++ (NSInteger)balancedInnerCountForTotal:(NSInteger)total max:(NSInteger)max;
+
 // items: @{@"icon": UIImage, @"title": NSString, @"payload": id}
 // An item may also carry @"live": @YES (a running app: a small dot marks it),
 // @"dock": @YES to be pinned to the bottom of the arc,

@@ -108,9 +108,22 @@
     // Hand the scan over to the second ring, which is asked next.
     _wheelCandidatePool=pool;
     NSArray *live=pool[@"live"], *idle=pool[@"idle"];
-    NSInteger liveUsed=MIN((NSInteger)live.count,want);
-    NSInteger total=MIN(want,liveUsed+(NSInteger)idle.count);
-    return [self arrangeLive:live idle:idle liveUsed:liveUsed total:total];
+    NSInteger liveCount=(NSInteger)live.count, idleCount=(NSInteger)idle.count;
+    // 1.1.9: with the second ring on, the first ring no longer takes its whole
+    // quota and leaves the outer one nearly empty — both fill together. With
+    // the switch off the quota is the slider, exactly as in 1.1.7.
+    BOOL secondRing=BoolPref(@"wheelSecondRing",NO);
+    NSInteger inner=secondRing
+        ? [LCOrbitWheel balancedInnerCountForTotal:liveCount+idleCount max:want] : want;
+    NSInteger liveUsed=MIN(liveCount,inner);
+    NSInteger total=MIN(inner,liveUsed+idleCount);
+    NSArray *items=[self arrangeLive:live idle:idle liveUsed:liveUsed total:total];
+    NSInteger leftovers=liveCount+idleCount-(NSInteger)items.count;
+    NSInteger outer=secondRing
+        ? MIN(leftovers,[LCOrbitWheel outerCountForInnerCount:(NSInteger)items.count]) : 0;
+    FMLog(@"wheel",[NSString stringWithFormat:@"wheel-pool live=%ld idle=%ld inner=%ld outer=%ld",
+        (long)liveCount,(long)idleCount,(long)items.count,(long)outer]);
+    return items;
 }
 
 // 1.1.8: what the inner ring did not take, same priority — leftover running

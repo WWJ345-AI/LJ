@@ -66,6 +66,18 @@ static const NSInteger kWheelOuterMaxCount = 12;
 
 @implementation LCOrbitWheel
 
++ (NSInteger)outerCountForInnerCount:(NSInteger)inner {
+    NSInteger want = (NSInteger)llround((CGFloat)inner * kWheelOuterRatio);
+    return MIN(want, kWheelOuterMaxCount);
+}
+
+// inner + outer ≥ total with outer ≤ 1.4 × inner means inner ≥ total / 2.4.
+// The floor of 4 is the slider's left stop; callers pass max ≥ 4.
++ (NSInteger)balancedInnerCountForTotal:(NSInteger)total max:(NSInteger)max {
+    NSInteger inner = (NSInteger)ceil((CGFloat)total / (1.0 + kWheelOuterRatio));
+    return MAX(4, MIN(max, inner));
+}
+
 + (instancetype)sharedWheel {
     static LCOrbitWheel *wheel = nil;
     static dispatch_once_t once;
@@ -153,8 +165,7 @@ static const NSInteger kWheelOuterMaxCount = 12;
     CGFloat outer = self.radius + kWheelOuterRingGap;
     self.outerRadius = self.outerItems.count > 0 ? outer : 0;
     if(self.outerRadius > 0 && self.outerVisibleCount <= 0) {
-        NSInteger want = (NSInteger)llround((CGFloat)count * kWheelOuterRatio);
-        if(want > kWheelOuterMaxCount) want = kWheelOuterMaxCount;
+        NSInteger want = [LCOrbitWheel outerCountForInnerCount:count];
         if(want > (NSInteger)self.outerItems.count) want = (NSInteger)self.outerItems.count;
         self.outerVisibleCount = want;
     }
