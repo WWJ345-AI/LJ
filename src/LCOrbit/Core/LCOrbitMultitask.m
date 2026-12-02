@@ -127,6 +127,15 @@ static void FinishLaunch(NSUUID *token,NSNumber *pid,NSError *error) {
         ([self usesAdaptiveSwitcher]?![self usesNativeTaskWindows]:[SharedDefaults() integerForKey:@"LCMultitaskMode"]==0);
 }
 + (BOOL)usesAdaptiveSwitcher { return [[LCOrbitStorage preferences] integerForKey:SwitcherModeKey]==2; }
++ (BOOL)migrateLegacyAdaptiveSwitcher {
+    LCOrbitPreferences *defaults=[LCOrbitStorage preferences];
+    if(!defaults || [defaults integerForKey:SwitcherModeKey]!=2) return NO;
+    // 直接写盘，不走 setUseSystemMenu:：那套要求主线程 + LC 本体 + 没有正在启动的 App，
+    // 迁移在装模块的时候就跑，不该被这些条件挡住。
+    [defaults setInteger:0 forKey:SwitcherModeKey];
+    if([LCOrbitStorage lastError]) return NO;
+    return YES;
+}
 + (BOOL)usesNativeTaskWindows {
     if(![self usesAdaptiveSwitcher]||[self taskSwitcherPresentation]!=1) return NO;
     // An iPhone cannot host reliable extra system scenes: past the third window

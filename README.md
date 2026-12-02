@@ -1,7 +1,7 @@
 # LCFloatingMenu · LiveContainer 浮窗插件（二次开发）
 
 给 [LiveContainer](https://github.com/LiveContainer/LiveContainer) 用的悬浮菜单插件，由 TweakLoader 注入 LC 本体和游客 App。
-当前提供两套**二选一**的交互：微珠（原版）与侧拉弧轨（新增，贴边一段小弧拉出图标弧轨）。
+当前「切换手势」三选一：**系统（LC）**（多任务开着时用 LC 自带的后台切换，微珠不出现）、**微珠**（原版）、**侧滑轮盘**（贴边一段小弧，按住往里拉出两排图标的扁平弧）。多任务开关只决定轮盘拉出来是后台任务 + 弧后预览，还是纯启动器列表。
 
 ## 出处（重要）
 

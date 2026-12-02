@@ -45,6 +45,11 @@ function Warn([string]$path, [string]$tag) {
 }
 if (Test-Path -LiteralPath $Work) { & $GitExe -C $Src worktree remove --force $Work 2>$null; if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force } }
 & $GitExe -C $Src worktree add --detach $Work $Base 2>&1 | Out-Null
+$WorkRoot = $Work
+# 1.1.x 中期仓库改成了「源码在 src/ 下」：dbc0e9f 之后的提交检出出来的根目录里是 src\LCFloatingMenu，
+# 老提交（01040fd…eac9172）直接是 LCFloatingMenu。两种布局都认，下面统一按 $Work\LCFloatingMenu\… 取文件。
+if (-not (Test-Path -LiteralPath (Join-Path $Work 'LCFloatingMenu\FMKit.h')) -and
+    (Test-Path -LiteralPath (Join-Path $Work 'src\LCFloatingMenu\FMKit.h'))) { $Work = Join-Path $Work 'src' }
 if (-not (Test-Path -LiteralPath (Join-Path $Work 'LCFloatingMenu\FMKit.h'))) { Write-Host "[失败] worktree 检出 $Base 失败"; exit 1 }
 $files = @()
 $files += Get-ChildItem -LiteralPath (Join-Path $Src 'LCOrbit\Core') -Filter *.m | Sort-Object Name | ForEach-Object { 'LCOrbit\Core\' + $_.Name }
@@ -68,6 +73,6 @@ foreach ($f in $files) {
 }
 if ($shown -eq 0) { Write-Host '所有文件警告数和基线一致' }
 Write-Host ("合计  基线 {0}  现在 {1}  文件 {2} 个" -f $to, $tn, $files.Count)
-& $GitExe -C $Src worktree remove --force $Work 2>&1 | Out-Null
+& $GitExe -C $Src worktree remove --force $WorkRoot 2>&1 | Out-Null
 & $GitExe -C $Src worktree prune 2>&1 | Out-Null
 Remove-Item -LiteralPath $objDir -Recurse -Force -ErrorAction SilentlyContinue

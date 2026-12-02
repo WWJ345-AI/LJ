@@ -251,16 +251,14 @@
     NSInteger _scrubIndex;
     BOOL _scrubActive,_scrubCancelling;
     BOOL _hiddenAppsExpanded;
-    // 侧拉弧轨（1.1.11）：边上那个小热区、它建立时的画布尺寸，以及这次拖动的意图
-    // （0 还没定、1 往里拉展开、2 上下挪位置）。
-    UIView *_railHandle;
-    CGSize _railBuiltSize;
-    CGPoint _railStartCenter;
-    NSInteger _railIntent;
-    CGFloat _railMaxProgress;
-    BOOL _railHomeBuzzed;              // 这次拖动里「推到外侧」那一下震过没有
-    NSInteger _railPreviewTouches;     // 设置页有几根手指按在弧轨滑杆上
-    NSUInteger _railPreviewGeneration; // 预览的第几代，延迟消失时用来防串
+    // 侧滑轮盘（1.2.0）：边上那个小热区、它建立时的画布尺寸，以及这次拖动的意图
+    // （0 还没定、1 往里拉展开、2 按住拖动挪位置）。
+    UIView *_edgeWheelHandle;
+    CGSize _edgeWheelBuiltSize;
+    CGPoint _edgeWheelStartCenter;
+    NSInteger _edgeWheelIntent;
+    NSInteger _edgeWheelPreviewTouches;     // 设置页有几根手指按在轮盘滑杆上
+    NSUInteger _edgeWheelPreviewGeneration; // 预览的第几代，延迟消失时用来防串
 }
 
 // ---- 分类实现的方法声明（拆分前都在同一个 @implementation 里，跨分类调用需要可见声明） ----
@@ -427,8 +425,9 @@
 - (void)managePage:(UIStackView*)stack;
 - (void)guestTopInsetModeChanged:(UISegmentedControl *)control;
 - (void)perAppPage:(UIStackView*)s;
-- (void)multitaskModeChanged:(UISegmentedControl *)control;
-- (void)multitaskPresentationChanged:(UISegmentedControl *)control;
+// 1.2.0：「切换手势」三选一（系统 LC / 微珠 / 侧滑轮盘），替代原「多任务切换模式」分段。
+- (void)switchGestureRow:(UIStackView *)s;
+- (void)switchGestureChanged:(UISegmentedControl *)segment;
 - (void)switchChanged:(UISwitch*)sw;
 - (void)sliderChanged:(UISlider*)slider;
 - (void)exportLogs;
@@ -446,31 +445,29 @@
 - (BOOL)usesAdaptiveDrawer;
 - (BOOL)presentAdaptiveDrawer;
 - (void)goHome;
-// 侧拉弧轨
-- (BOOL)railModeEnabled;
-- (NSInteger)railCount;
-- (CGFloat)railIconSize;
-- (CGFloat)railFlat;
-- (BOOL)railLeft;
-- (CGFloat)railAnchor;
-- (CGFloat)railAnchorForY:(CGFloat)y;
-- (void)drawRailHandle;
-- (void)teardownRail;
-- (void)railPan:(UIPanGestureRecognizer *)g;
-- (void)railHold:(UILongPressGestureRecognizer *)g;
-- (void)railModeRow:(UIStackView *)s;
-- (NSArray *)railItemsWithCount:(NSInteger)want;
-- (void)railRebuild;
-- (void)railSettingsRows:(UIStackView *)s;
-- (NSString *)railFlatText:(CGFloat)value;
-- (void)railResetAnchorRow:(UIStackView *)s;
-- (void)attachRailPreviewToSlider:(UISlider *)slider;
-- (void)showRailPreview;
-- (void)updateRailPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
-- (void)hideRailPreview;
+// 侧滑轮盘
+- (BOOL)edgeWheelModeEnabled;
+- (void)drawEdgeWheelHandle;
+- (void)teardownEdgeWheel;
+- (void)edgeWheelPan:(UIPanGestureRecognizer *)g;
+- (void)edgeWheelHold:(UILongPressGestureRecognizer *)g;
+- (NSArray *)edgeWheelItemsWithConfig:(FMEdgeWheelConfig)config;
+- (NSArray *)edgeWheelBackdropTasks;
+- (void)edgeWheelRebuild;
+- (void)edgeWheelRefreshLive;
+- (void)edgeWheelSettingsRows:(UIStackView *)s;
+- (void)edgeWheelBackdropRow:(UIStackView *)s;
+- (void)edgeWheelBackdropChanged:(UISegmentedControl *)segment;
+- (NSString *)edgeWheelFlatText:(CGFloat)value;
+- (NSString *)edgeWheelIconText:(CGFloat)value;
+- (NSString *)edgeWheelCountText:(NSInteger)inner;
+- (void)attachEdgeWheelPreviewToSlider:(UISlider *)slider;
+- (void)showEdgeWheelPreview;
+- (void)updateEdgeWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
+- (void)hideEdgeWheelPreview;
+- (NSInteger)switchGestureIndex;
+// 转盘的候选池（后台在跑的 + 能启动的），侧滑轮盘的条目也从这里拿。
 - (NSDictionary *)wheelCandidates;
-- (NSArray *)arrangeLive:(NSArray *)live idle:(NSArray *)idle liveUsed:(NSInteger)liveUsed total:(NSInteger)total;
-- (void)railModeChanged:(UISwitch *)toggle;
 - (void)closeApp:(NSDictionary *)app sender:(UIControl *)sender collapse:(BOOL)collapse;
 - (void)closeTaskFromButton:(UIControl *)sender;
 - (void)closePictureInPicture;

@@ -57,6 +57,7 @@
 }
 - (void)closePresentedSettings {
     [self hideWheelPreview];
+    [self hideEdgeWheelPreview];
     UINavigationController *nav=self.settingsNavigation;
     if(!nav) return;
     self.settingsNavigation=nil;
@@ -116,6 +117,7 @@
 - (void)closeSettings {
     if(!self.settingsWindow) return;
     [self hideWheelPreview];
+    [self hideEdgeWheelPreview];
     UIWindow *prior=self.previousKeyWindow;
     UIWindow *old=self.settingsWindow;
     UIWindowScene *scene=old.windowScene;
@@ -158,11 +160,19 @@
             [(FMSettingsRootController*)controller rebuild];
         else if([controller isKindOfClass:FMDockSettingsController.class])
             [(FMDockSettingsController*)controller rebuild];
+        else if([controller isKindOfClass:LCOrbitSharedTweaksViewController.class])
+            [(LCOrbitSharedTweaksViewController*)controller
+                updateBackground:FMThemeColor(FMColorBackground)
+                          surface:FMThemeColor(FMColorSurface)
+                             text:FMThemeColor(FMColorText)
+                        secondary:FMThemeColor(FMColorSecondary)
+                           accent:FMAccent()];
     }
 }
 - (void)populateSettingsCategory:(NSString *)category stack:(UIStackView *)s {
     // The page is being rebuilt: a wheel left over from a slider is stale.
     [self hideWheelPreview];
+    [self hideEdgeWheelPreview];
     if([category isEqualToString:@"appearance"]) {
         [self section:@"日间与夜间" sub:FMHostUI()?@"仅调整悬浮菜单，不影响 LC 主界面。":@"仅调整悬浮菜单，不影响 Guest App。" in:s];
         [self appearanceModeControl:s];
@@ -173,29 +183,9 @@
         [self diyPage:s];
     } else if([category isEqualToString:@"behavior"]) {
         {
-            [self section:@"多任务" sub:@"开启后切换 App 会保留其他任务；子任务不需要单独启用微珠。" in:s];
+            // 1.2.0：多任务开关只管「有没有后台」，不再管微珠/轮盘拉不拉得出——那归「切换手势」。
+            [self section:@"多任务" sub:(@"开着：切换 App 保留其他任务，轮盘里能切回后台、弧后面垫一层预览。关着：轮盘就是纯启动器列表。子任务不需要单独启用微珠。") in:s];
             [self settingSwitch:s title:@"开启多任务" key:@"fullscreenMultitask" defaultValue:NO tag:19];
-            [self section:@"多任务切换模式" sub:@"iPhone 和 iPad 都可选用阶梯卡片或 iPad 布局。iPad 布局在支持多窗口时交给系统，单窗口宿主中以 LC 网格呈现。" in:s];
-            UISegmentedControl *mode=[[UISegmentedControl alloc] initWithItems:@[@"系统（LC）",@"微珠",@"自适应"]];
-            mode.selectedSegmentIndex=[LCOrbitMultitask usesAdaptiveSwitcher]?2:([LCOrbitMultitask usesSystemMenu]?0:1);
-            mode.enabled=FMHostUI() && [LCOrbitMultitask isEnabled];
-            mode.accessibilityLabel=@"多任务切换菜单";
-            [mode addTarget:self action:@selector(multitaskModeChanged:) forControlEvents:UIControlEventValueChanged];
-            [self addRow:mode height:38 to:s];
-            if([LCOrbitMultitask usesAdaptiveSwitcher]) {
-                UISegmentedControl *presentation=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
-                presentation.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];
-                presentation.accessibilityLabel=@"自适应任务切换呈现方式";
-                [presentation addTarget:self action:@selector(multitaskPresentationChanged:) forControlEvents:UIControlEventValueChanged];
-                [self addRow:presentation height:38 to:s];
-                if(![LCOrbitMultitask usesNativeTaskWindows]) {
-                    [self spacer:s size:10];
-                    [self settingSwitch:s title:@"仅当前任务显示实时画面" key:@"adaptiveActivePreviewOnly" defaultValue:NO tag:27];
-                    [self spacer:s size:10];
-                    [self section:@"自适应 Dock 位置" sub:@"向右移动滑块可将 Dock 上移，0 为最贴近底部安全区；重新打开切换界面后生效。" in:s];
-                    [self settingSlider:s title:@"距底部距离" key:@"adaptiveDockBottomGap" min:0 max:80 def:4 tag:112];
-                }
-            }
             [self spacer:s size:14];
             if(!FMHostUI()) [self note:@"多任务需要运行在 LiveContainer 本体：在 LiveContainer 设置里连点版本号 5 次进入开发者模式，开启「Load Tweaks to LiveContainer Itself」。" in:s];
         }
@@ -328,17 +318,21 @@
 // Gesture rows shared by the settings sheet and the navigation category, so
 // the two pages can never drift apart again.
 - (void)gestureSettingsInStack:(UIStackView *)s {
-    // 1.1.13：开了弧轨，图例和下面的滑杆都换成弧轨自己的；微珠那一套一行不动。
-    BOOL rail=[self railModeEnabled];
-    [self section:@"手势" sub:(rail
-        ? @"弧轨模式：只有边上那段小弧能起手，别处照常给 App 用。下面调它的格数、图标和弧度。"
+    // 1.2.0：「切换手势」三选一——系统（LC）/ 微珠 / 侧滑轮盘（去掉了自适应）。
+    // 选侧滑轮盘：微珠、转盘、抽屉全部退场，图例和滑杆都换成轮盘自己的；选微珠：一切照旧。
+    BOOL wheel=[self edgeWheelModeEnabled];
+    [self section:@"切换手势" sub:(@"系统（LC）：多任务开着时用 LC 自带的后台切换，微珠不出现（多任务关着时和微珠一样）。微珠：屏幕边上一颗微珠。侧滑轮盘：屏幕边上一段小弧，按住往里拉出两排图标。") in:s];
+    [self switchGestureRow:s];
+
+    [self section:@"手势" sub:(wheel
+        ? @"轮盘模式：只有边上那段小弧能起手，别处照常给 App 用。下面调它的图标数、图标、弧度、扁平度和回桌面的距离。"
         : @"全部手势就这四种；下面先定向内滑出不出转盘，再调转盘的应用数、大小、图标、黄弧。") in:s];
-    NSArray *legend=rail ? @[
-        @[@"arrow.left",@"按住往里拉",@"长出一列图标"],
+    NSArray *legend=wheel ? @[
+        @[@"arrow.left",@"按住小弧往里拉",@"长出两排图标"],
         @[@"hand.draw",@"沿弧滑",@"压着的放大，松手打开"],
-        @[@"arrow.left.circle",@"推到图标外侧松手",@"回桌面"],
-        @[@"arrow.up.arrow.down",@"上下滑",@"挪小弧位置"],
-        @[@"hand.point.up.left",@"按住不动",@"进设置"]] : @[
+        @[@"arrow.left.circle",@"推过距离线松手",@"回桌面"],
+        @[@"arrow.up.arrow.down",@"按住小弧上下拖",@"挪位置，松手贴边记住"],
+        @[@"hand.point.up.left",@"长按小弧",@"进设置"]] : @[
         @[@"hand.tap",@"轻点",@"进后台"],
         @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
         @[@"hand.point.up.left",@"按住不动",@"震一下，松手开设置"],
@@ -349,20 +343,18 @@
     UIView *legendCard=FMCreateGroupedCard(legendRows,16);
     if(legendCard) [s addArrangedSubview:legendCard];
 
-    // 1.1.11：微珠 / 侧拉弧轨二选一。开了弧轨，上面的微珠、转盘就都不出现了。
-    [self railModeRow:s];
-    if(rail) [self railSettingsRows:s];
-    [self note:(rail
-        ? @"拉出图标后沿弧滑，压着的图标放大、光晕变成它的颜色，松手就打开；再往里推过图标松手回桌面；没压着松手收回。长按小弧进设置。"
-        : @"侧拉弧轨：开了以后微珠和转盘都不出现，换成屏幕边上一段小弧——按住往里拉出一列图标，沿弧滑选，松手打开；推到图标外侧松手回桌面。长按小弧进设置。") in:s];
-
-    if(!rail) {
+    if(wheel) {
+        [self edgeWheelSettingsRows:s];
+        // 长按时长对两种手势都管用：微珠长按、小弧长按读的都是它。
+        [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
+                              format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
+        return;
+    }
     // 1.1.1: on = an inward swipe builds no ring and goes home on release.
     // Off = the 1.1.0 behaviour, unchanged.
     [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
     // 1.1.8: a second, larger ring of extra apps. Off = exactly the 1.1.7 wheel.
     [self settingSwitch:s title:@"第二圈应用（转盘外圈）" key:@"wheelSecondRing" defaultValue:NO tag:47];
-    }
     // 1.1.5: how long the bead must be held before the buzz, and before a release
     // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
     // so nothing changes until the thumb moves.
@@ -373,11 +365,49 @@
     // right now, e.g. "两圈 4 + 4 = 8 个"; off it is the old "N 个".
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [self wheelCountTextForInner:(NSInteger)v];}];
-    if(!rail) {
     [self settingWheelSizeRow:s];
     [self settingIconSizeRow:s];
     [self settingArcGapRow:s];
+}
+// 「切换手势」分段。微珠 / 侧滑轮盘在游客里也能选（这两个是模块自己的偏好，走共享配置）；
+// 「系统（LC）」要写 LC 本体的多任务模式，只有 LC 主界面能选，游客里这一段灰掉。
+- (void)switchGestureRow:(UIStackView *)s {
+    UISegmentedControl *segment=[[UISegmentedControl alloc] initWithItems:@[@"系统（LC）",@"微珠",@"侧滑轮盘"]];
+    segment.selectedSegmentIndex=[self switchGestureIndex];
+    [segment setEnabled:FMHostUI() forSegmentAtIndex:0];
+    segment.accessibilityLabel=@"切换手势：系统 LC、微珠或侧滑轮盘";
+    [segment addTarget:self action:@selector(switchGestureChanged:) forControlEvents:UIControlEventValueChanged];
+    [self addRow:segment height:38 to:s];
+}
+// 1.2.0：分段拨到哪：
+//   0 系统（LC）→ 轮盘关、LC 多任务菜单 = 系统（多任务开着时微珠不出现，用 LC 自带的后台切换）
+//   1 微珠      → 轮盘关、LC 多任务菜单 = 微珠
+//   2 侧滑轮盘  → 轮盘开；多任务菜单也必须是微珠，否则多任务一开 LC 就把悬浮层整个藏掉，小弧跟着没了
+- (void)switchGestureChanged:(UISegmentedControl *)segment {
+    NSInteger choice=segment.selectedSegmentIndex;
+    if(choice<0 || choice>2) return;
+    NSString *log=[NSString stringWithFormat:@"gesture=%@",choice==2?@"edge-wheel":(choice==0?@"lc-system":@"bead")];
+    if(choice==2 || choice==1) {
+        // 先把多任务菜单从「系统」切走（它会让悬浮层消失），再开轮盘；反过来切回系统时先关轮盘。
+        NSError *error=nil;
+        if(FMHostUI() && [LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:NO error:&error]) {
+            segment.selectedSegmentIndex=[self switchGestureIndex];
+            [self showMessage:@"无法切换手势" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
+            return;
+        }
+        SetPref(@"railMode",@(choice==2));
+    } else {
+        SetPref(@"railMode",@NO);
+        NSError *error=nil;
+        if(FMHostUI() && ![LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:YES error:&error]) {
+            // 没切成系统菜单：轮盘照样关掉（微珠模式），只是多任务菜单还停在微珠那档，分段如实显示。
+            segment.selectedSegmentIndex=[self switchGestureIndex];
+            [self showMessage:@"无法切到系统（LC）" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
+        }
     }
+    FMLog(@"switch-gesture",log);
+    // 页面按新手势重建（图例、滑杆整组换），小弧/微珠在设置页关掉时由 draw 换。
+    [self refreshUI];
 }
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag {
     UIView *row=[self switchRowWithTitle:title key:key defaultValue:def tag:tag];
@@ -472,10 +502,10 @@
         slider.continuous=YES;
         [self attachWheelPreviewToSlider:slider];
     }
-    // 弧轨的三根也一样，每一档都要在手指按着的时候就画出来。
-    if(tag==50 || tag==51 || tag==52) {
+    // 1.2.0：侧滑轮盘的五根滑杆同款——每一档都要在手指按着的时候就画出来。
+    if(tag==50 || tag==51 || tag==52 || tag==53 || tag==54) {
         slider.continuous=YES;
-        [self attachRailPreviewToSlider:slider];
+        [self attachEdgeWheelPreviewToSlider:slider];
     }
     slider.translatesAutoresizingMaskIntoConstraints=NO;
     [row addSubview:slider];
@@ -504,8 +534,10 @@
     if(tag==44) return [self wheelIconSizeText:value];
     if(tag==39) return [self wheelCountTextForInner:(NSInteger)value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
-    if(tag==50) return [NSString stringWithFormat:@"%.0f 个",value];
-    if(tag==52) return [self railFlatText:value];
+    // 1.2.0：侧滑轮盘五根滑杆的数值文案。
+    if(tag==50) return [self edgeWheelCountText:(NSInteger)value];
+    if(tag==51) return [self edgeWheelIconText:value];
+    if(tag==53) return [self edgeWheelFlatText:value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag {
@@ -517,16 +549,18 @@
     if(tag==46) return @"holdOpenSeconds";
     if(tag==50) return @"railCount";
     if(tag==51) return @"railIconSize";
-    if(tag==52) return @"railFlat";
+    if(tag==52) return @"wheelChord";
+    if(tag==53) return @"railFlat";
+    if(tag==54) return @"wheelHomeDistance";
     return nil;
 }
 - (void)valueSliderChanged:(UISlider*)slider {
     NSString *key=[self valueSliderKeyForTag:slider.tag];
     if(!key) return;
     // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
-    // step in 5; the others stay whole points.
+    // step in 5; 1.2.0: the edge wheel's flatness steps in 0.01; the others stay whole points.
     CGFloat value=slider.tag==46 ? round(slider.value*20)/20
-               :(slider.tag==52 ? round(slider.value*100)/100
+               :(slider.tag==53 ? round(slider.value*100)/100
                :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value)));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
@@ -544,9 +578,11 @@
             iconLabel.text=[self wheelIconSizeText:round(iconSlider.value)];
         if(slider.tracking) return;
     }
-    // 1.1.13：弧轨的三根滑杆同款——拖的时候设置页边上的弧跟着变，松手才写。
-    if(slider.tag==50 || slider.tag==51 || slider.tag==52) {
-        [self updateRailPreviewForSlider:slider value:value];
+    // 1.2.0：侧滑轮盘的五根——拖的时候设置页边上的弧跟着变；松手那一下由 edgeWheelPreviewEnded: 写。
+    if(slider.tag==50 || slider.tag==51 || slider.tag==52 || slider.tag==53 || slider.tag==54) {
+        [self updateEdgeWheelPreviewForSlider:slider value:value];
+        // 图标有没有被压小、张角多少，都看预览重排之后的几何，所以重排后再刷一次文案。
+        text.text=[self valueSliderTextForTag:slider.tag value:value];
         if(slider.tracking) return;
     }
     SetPref(key,@(value));
@@ -901,28 +937,6 @@
     [self settingSwitch:s title:@"当前 App 切换前确认" key:AppPref() defaultValue:BoolPref(@"confirm",YES) tag:4];
 
 }
-- (void)multitaskModeChanged:(UISegmentedControl *)control {
-    NSError *error=nil;
-    BOOL saved=control.selectedSegmentIndex==2?[LCOrbitMultitask setUseAdaptiveSwitcher:YES error:&error]:
-        [LCOrbitMultitask setUseSystemMenu:control.selectedSegmentIndex==0 error:&error];
-    if(!saved) {
-        control.selectedSegmentIndex=[LCOrbitMultitask usesAdaptiveSwitcher]?2:([LCOrbitMultitask usesSystemMenu]?0:1);
-        [self showMessage:@"无法切换多任务菜单" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
-    } else {
-        FMLog(@"multitask-mode",control.selectedSegmentIndex==2?@"adaptive":(control.selectedSegmentIndex==1?@"bead-fullscreen":@"lc-system"));
-        [self refreshUI];
-    }
-}
-- (void)multitaskPresentationChanged:(UISegmentedControl *)control {
-    NSError *error=nil;NSInteger presentation=control.selectedSegmentIndex==1?1:0;
-    if(![LCOrbitMultitask setTaskSwitcherPresentation:presentation error:&error]) {
-        control.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];
-        [self showMessage:@"无法切换任务呈现方式" details:error.localizedDescription?:@"当前 LC 宿主暂不支持此模式。"];
-    } else {
-        FMLog(@"multitask-presentation",presentation==1?@"ipad":@"iphone");
-        [self refreshUI];
-    }
-}
 - (void)switchChanged:(UISwitch*)sw {
     if(sw.tag==19) {
         NSError *error=nil;
@@ -967,8 +981,8 @@
     if(sw.tag==36||sw.tag==37) [self draw];
     if(sw.tag==48) {
         // 换边要重建小弧：设置页开着时 draw 会早退，所以直接重建。
-        [self railRebuild];
-        FMLog(@"rail",sw.isOn?@"side=left":@"side=right");
+        [self edgeWheelRebuild];
+        FMLog(@"edge-wheel",sw.isOn?@"side=left":@"side=right");
     }
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
     if(sw.tag==47) {
@@ -1138,6 +1152,8 @@
     FMCommitStagedPreferences();
     SetPref(@"recentAppsFirst",@NO);
     SetPref(@"wheelSecondRing",@NO);
+    // 1.2.0：默认手势是微珠，侧滑轮盘关掉。
+    SetPref(@"railMode",@NO);
     SetPref(@"appearanceMode",@(0));
     SetPref(@"unlockOrientation",@YES);
     SetPref(@"lockBanRightLandscape",@YES);
