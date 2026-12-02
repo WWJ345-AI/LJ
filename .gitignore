@@ -1,12 +1,9 @@
-.theos/
-packages/
+# 构建产物与临时文件
+/out/
+*.ipa
+*.dylib.tmp
+
+# 系统垃圾
 .DS_Store
-*.xcscmblueprint
-*.xccheckout
-*.xcarchive
-xcuserdata
-Resources/Frameworks/OpenSSL.framework
-apps_nightly.json
-.omx
-docs
-dist
+Thumbs.db
+desktop.ini

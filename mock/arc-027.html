@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:780px;height:1688px;overflow:hidden;background:#07080c;
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body::before{content:'';position:absolute;inset:-12%;background:
+  radial-gradient(46% 34% at 82% 12%,rgba(46,84,164,.45),transparent 70%),
+  radial-gradient(48% 38% at 12% 84%,rgba(108,52,138,.28),transparent 72%),
+  radial-gradient(60% 50% at 52% 48%,rgba(16,23,38,.95),transparent 78%);filter:blur(24px)}
+svg{position:absolute;inset:0;width:780px;height:1688px}
+.cap{position:absolute;left:44px;bottom:56px;font-size:19px;color:rgba(255,255,255,.34);letter-spacing:.4px;line-height:1.7}
+.cap b{color:rgba(255,255,255,.62);font-weight:400}
+</style></head><body>
+<svg viewBox="0 0 780 1688" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <radialGradient id="discG" cx=".35" cy=".27" r=".92"><stop offset="0" stop-color="#FFF" stop-opacity=".17"/><stop offset="1" stop-color="#FFF" stop-opacity=".03"/></radialGradient>
+  <filter id="blur9" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="9"/></filter>
+  <filter id="drop" x="-70%" y="-70%" width="240%" height="240%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000" flood-opacity=".55"/></filter>
+</defs>
+<g id="g"></g>
+</svg>
+<div class="cap">弧度 <b>0.27</b><br>弓高 <b>52</b> · 弦长 <b>382</b><br>7 格 · 间距 <b>58</b> · 图标 <b>38</b></div>
+<script>
+const NS='http://www.w3.org/2000/svg',g=document.getElementById('g');
+const el=(n,a)=>{const x=document.createElementNS(NS,n);for(const q in a)x.setAttribute(q,a[q]);return x};
+const APPS=[['#3D6FE0','circle'],['#D2564A','bars'],['#C9922F','tri'],['#3A9B63','star'],
+            ['#8465CC','note'],['#2E9CA3','sq'],['#C97A28','bolt']];
+const N=7,S=2,W=780,cy=844;
+const gap=58*S, CH=(N-1)*gap/2+17*S, SAG=CH*.27, R=(CH*CH+SAG*SAG)/(2*SAG),
+      TH=Math.asin(CH/R)*180/Math.PI, edgeX=W-22*S, CCX=edgeX+(R-SAG);
+const A=i=>180+TH-2*TH*i/(N-1), RAD=Math.PI/180;
+const pt=(a,r)=>({x:CCX+r*Math.cos(a*RAD),y:cy+r*Math.sin(a*RAD)});
+
+function glyph(gk,s){
+  const q=el('g',{fill:'#FFF','fill-opacity':.94});
+  if(gk==='circle')q.appendChild(el('circle',{r:7*s}));
+  if(gk==='bars')[0,1,2].forEach(j=>q.appendChild(el('rect',{x:(-7.2+j*5.3)*s,y:-6*s,width:3.2*s,height:12*s,rx:1.6*s})));
+  if(gk==='sq')q.appendChild(el('rect',{x:-6.6*s,y:-6.6*s,width:13.2*s,height:13.2*s,rx:3.6*s,fill:'none',stroke:'#FFF','stroke-width':2.2*s}));
+  if(gk==='note'){q.appendChild(el('circle',{cx:-3.2*s,cy:4.6*s,r:4*s}));q.appendChild(el('rect',{x:.2*s,y:-8.2*s,width:2.4*s,height:12.8*s,rx:1.2*s}))}
+  if(gk==='tri')q.appendChild(el('path',{d:'M0 '+-6.4*s+' L'+(7.6*s)+' '+(7.4*s)+' L'+(-7.6*s)+' '+(7.4*s)+'Z'}));
+  if(gk==='star'){const p=[];for(let j=0;j<10;j++){const a=(-90+j*36)*Math.PI/180,rr=(j%2?4.1:8.6)*s;
+    p.push((rr*Math.cos(a)).toFixed(2)+' '+(rr*Math.sin(a)).toFixed(2))}q.appendChild(el('path',{d:'M'+p.join(' L')+'Z'}))}
+  if(gk==='bolt')q.appendChild(el('path',{d:'M1.3 -8.2 L-6.4 1.2 L-.6 1.2 L-1.3 8.2 L6.4 -1.2 L.6 -1.2 Z',transform:'scale('+s+')'}));
+  return q;
+}
+
+/* 屏幕边缘 */
+g.appendChild(el('rect',{x:W-2,y:0,width:2,height:1688,fill:'#FFF','fill-opacity':.06}));
+
+/* 光晕（贴凹侧单向） */
+let gd='';
+for(let i=0;i<=84;i++){const p=pt(180+TH-2*TH*i/84,R+22);gd+=(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)}
+g.appendChild(el('path',{d:gd,fill:'none',stroke:'#7FA8FF','stroke-width':22,opacity:.11,filter:'url(#blur9)'}));
+
+/* 图标之间的短线 */
+const half=(7*S)/(Math.PI*R)*180;let rd='';
+for(let i=0;i<N-1;i++){const m=A(i+.5),p0=pt(m+half,R);
+  rd+='M'+p0.x.toFixed(1)+' '+p0.y.toFixed(1);
+  for(let t=1;t<=8;t++){const p=pt(m+half-2*half*t/8,R);rd+='L'+p.x.toFixed(1)+' '+p.y.toFixed(1)}}
+g.appendChild(el('path',{d:rd,fill:'none',stroke:'#FFF','stroke-width':3.4,'stroke-linecap':'round','stroke-opacity':.8}));
+
+/* 图标 */
+APPS.forEach(([c,gk],i)=>{
+  const p=pt(A(i),R),rot=Math.max(-9,Math.min(9,(A(i)-180)*.26));
+  const slot=el('g',{transform:'translate('+p.x.toFixed(1)+','+p.y.toFixed(1)+') rotate('+rot.toFixed(1)+')'});
+  const body=el('g',{filter:'url(#drop)'}),s=38*S;
+  body.appendChild(el('rect',{x:-s/2,y:-s/2,width:s,height:s,rx:9.5*S,fill:c}));
+  body.appendChild(el('rect',{x:-s/2+.8,y:-s/2+.8,width:s-1.6,height:s-1.6,rx:9.2*S,fill:'none',
+    stroke:'#FFF','stroke-opacity':.15,'stroke-width':1.6}));
+  body.appendChild(glyph(gk,S));
+  slot.appendChild(body);g.appendChild(slot);
+});
+
+/* 顶点玻璃盘 */
+const v=pt(180,R);
+g.appendChild(el('circle',{cx:v.x,cy:v.y,r:32*S,fill:'url(#discG)',stroke:'#FFF','stroke-opacity':.15,'stroke-width':1.6}));
+</script>
+</body></html>

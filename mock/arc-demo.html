@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>弧轨 · 交互原型</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#e8edf7;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{display:flex;gap:40px;align-items:center;justify-content:center;min-height:100%;padding:20px}
+.stage{transform-origin:top left}
+.phone{position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;background:#06090f;
+  box-shadow:0 0 0 1px rgba(255,255,255,.1),0 40px 80px -20px #000}
+.phone svg{display:block;width:100%;height:100%;touch-action:none}
+.tip{position:absolute;left:0;right:0;bottom:40px;text-align:center;font-size:12.5px;color:rgba(255,255,255,.4);pointer-events:none;transition:opacity .3s}
+.toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);padding:12px 22px;border-radius:16px;
+  background:rgba(16,22,34,.88);border:1px solid rgba(255,255,255,.1);font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity .18s,transform .18s}
+.toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.panel{width:300px;font-size:13px;line-height:1.8;color:#9fb0c8}
+.panel h1{font-size:16px;margin:0 0 8px;color:#e8edf7;font-weight:600}
+.panel h2{font-size:11px;margin:18px 0 4px;color:#6f7f99;letter-spacing:1.4px}
+.panel b{color:#cfe0ff}
+.btns{display:flex;gap:8px;margin-top:14px}
+button{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#dbe6f7;
+  padding:8px 14px;border-radius:10px;font-size:12.5px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.1)}
+</style></head><body>
+<div class="wrap">
+  <div class="stage" id="stage"><div class="phone">
+    <svg id="svg" viewBox="0 0 390 844" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2=".35" y2="1">
+          <stop offset="0" stop-color="#0A0F1A"/><stop offset=".5" stop-color="#070A11"/><stop offset="1" stop-color="#03050A"/></linearGradient>
+        <radialGradient id="eg" cx="1" cy=".5" r=".85">
+          <stop offset="0" stop-color="#6E9BFF" stop-opacity=".18"/><stop offset=".5" stop-color="#35538A" stop-opacity=".06"/>
+          <stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+        <radialGradient id="disc" cx=".35" cy=".28" r=".9">
+          <stop offset="0" stop-color="#FFF" stop-opacity=".18"/><stop offset="1" stop-color="#FFF" stop-opacity=".04"/></radialGradient>
+        <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="8"/></filter>
+        <filter id="soft" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="2"/></filter>
+        <filter id="drop" x="-60%" y="-60%" width="220%" height="220%">
+          <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity=".7"/></filter>
+      </defs>
+      <rect width="390" height="844" fill="url(#bg)"/><rect width="390" height="844" fill="url(#eg)"/>
+      <g id="G"></g>
+    </svg>
+    <div class="tip" id="tip">从屏幕右边缘向内拉</div>
+    <div class="toast" id="toast"></div>
+  </div></div>
+  <aside class="panel">
+    <h1>弧轨 · 交互原型</h1>
+    <p>在<b>屏幕右边缘</b>任意高度按住往里拖，松手执行；推到底＝回桌面。</p>
+    <h2>关键数字</h2>
+    <p>弦长 <b>356</b> · 弓高 <b>62</b> · 半径 <b>286</b><br>可视 <b>7</b> 个 · 图标 <b>38</b> · 间距 <b>55</b><br>回桌面＝推过图标 <b>44</b> 点</p>
+    <h2>为什么顺手</h2>
+    <p>弧只往里凸 16% 屏宽，拇指几乎不用伸；沿弧滑是拇指的天然轨迹。</p>
+    <div class="btns"><button id="demo">自动演示</button><button id="zone">显示感应区</button></div>
+  </aside>
+</div>
+<script>
+const W=390,H=844,X0=366,CH=178,SAG=62,CX0=X0;
+const R=(CH*CH+SAG*SAG)/(2*SAG), TH=Math.asin(CH/R)*180/Math.PI, CCX=X0+(R-SAG);
+const G=document.getElementById('G'), tip=document.getElementById('tip'), toast=document.getElementById('toast');
+const NS='http://www.w3.org/2000/svg';
+const e=(n,a,t)=>{const x=document.createElementNS(NS,n);for(const k in a)x.setAttribute(k,a[k]);if(t!=null)x.textContent=t;return x};
+const APPS=[['#3D6FE0','circle','音乐'],['#D2564A','bars','相册'],['#C9922F','tri','视频'],['#3A9B63','star','浏览器'],['#8465CC','note','备忘录'],['#2E9CA3','sq','设置'],['#C97A28','bolt','工具']];
+const N=APPS.length,V=3;
+const GLYPH={circle:'circle',bars:'bars',tri:'M0 -7.2 L7.5 6.2 L-7.5 6.2Z',star:'M0 -8.6 L2.6 -2.7 L8.7 -2.1 L4.2 2 L5.4 8.1 L0 4.9 L-5.4 8.1 L-4.2 2 L-8.7 -2.1 L-2.6 -2.7Z',
+note:'',sq:'rect',bolt:'M1.3 -8.2 L-6.4 1.2 L-.6 1.2 L-1.3 8.2 L6.4 -1.2 L.6 -1.2Z'};
+
+function arcD(cx,cy,r,th){let d='';for(let i=0;i<=100;i++){const a=(180+th-2*th*i/100)*Math.PI/180;
+ d+=(i?'L':'M')+(cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2)}return d}
+function pos(i,cy,r){const a=(180+TH-2*TH*i/(N-1))*Math.PI/180;return[CCX+r*Math.cos(a),cy+r*Math.sin(a)]}
+
+/* 静止小弧 */
+const r0=(144+9)/6, th0=Math.asin(12/r0)*180/Math.PI;
+const restG=e('path',{d:arcD(412.5,422,r0,th0),fill:'none',stroke:'#FFF','stroke-width':6,'opacity':.08,filter:'url(#soft)'});
+const rest=e('path',{d:arcD(412.5,422,r0,th0),fill:'none',stroke:'#FFF','stroke-width':2,'opacity':.4});
+G.appendChild(restG);G.appendChild(rest);
+
+/* 展开层 */
+const L=e('g',{opacity:0});
+const glowP=e('path',{fill:'none',stroke:'#8FB8FF','stroke-width':16,'opacity':.1,filter:'url(#glow)'});
+const railP=e('path',{fill:'none',stroke:'#FFF','stroke-width':1.4,'stroke-linecap':'round','stroke-opacity':.55});
+const bandP=e('path',{fill:'none',stroke:'#FFF','stroke-width':1,'opacity':0});
+const btnHome=e('g',{opacity:0},null);
+btnHome.appendChild(e('circle',{r:16,fill:'#FFF','fill-opacity':.1}));
+btnHome.appendChild(e('path',{d:'M0 6 L0 -5 M-4.6 -.6 L0 -5.4 L4.6 -.6',fill:'none',stroke:'#FFF','stroke-width':1.7,'stroke-linecap':'round'}));
+L.appendChild(glowP);L.appendChild(railP);L.appendChild(bandP);L.appendChild(btnHome);
+const disc=e('circle',{r:32,fill:'url(#disc)',stroke:'#FFF','stroke-opacity':.18,'stroke-width':.8,opacity:0});
+const discGlow=e('circle',{r:46,fill:'#7FA8FF',opacity:0,filter:'url(#glow)'});
+const label=e('text',{'text-anchor':'end',fill:'#FFF','font-size':12,'letter-spacing':1.2,opacity:0});
+L.appendChild(discGlow);L.appendChild(disc);
+const slots=[];
+APPS.forEach(([c,k,n])=>{
+  const slot=e('g',{opacity:0}), body=e('g',{filter:'url(#drop)'}), s=38;
+  body.appendChild(e('rect',{x:-s/2,y:-s/2,width:s,height:s,rx:9,fill:c}));
+  body.appendChild(e('rect',{x:-s/2+.4,y:-s/2+.4,width:s-.8,height:s-.8,rx:8.6,fill:'none',stroke:'#FFF','stroke-opacity':.14,'stroke-width':.8}));
+  const gl=e('g',{fill:'#FFF','fill-opacity':.92});
+  if(k==='circle')gl.appendChild(e('circle',{r:7}));
+  if(k==='bars')[0,1,2].forEach(j=>gl.appendChild(e('rect',{x:-7.2+j*5.3,y:-6,width:3.2,height:12,rx:1.6})));
+  if(k==='sq')gl.appendChild(e('rect',{x:-6.6,y:-6.6,width:13.2,height:13.2,rx:3.6,fill:'none',stroke:'#FFF','stroke-width':2.2}));
+  if(k==='note'){gl.appendChild(e('circle',{cx:-3.2,cy:4.6,r:4}));gl.appendChild(e('rect',{x:.2,y:-8.2,width:2.4,height:12.8,rx:1.2}));}
+  if(GLYPH[k]&&k!=='circle'&&k!=='bars'&&k!=='sq'&&k!=='note')gl.appendChild(e('path',{d:GLYPH[k]}));
+  body.appendChild(gl);slot.appendChild(body);L.appendChild(slot);slots.push({g:slot,b:body,n:n});
+});
+L.appendChild(label);G.appendChild(L);
+const zoneRect=e('rect',{x:W-26,y:0,width:26,height:844,fill:'#7FA8FF',opacity:0});G.appendChild(zoneRect);
+
+/* 状态 */
+const S={on:false,cy:422,idx:-1,tier:0,t0:0,px:0,py:0};
+function cy0(y){return Math.max(CH+34,Math.min(H-CH-34,y))}
+function paint(grow){
+  const r=R*(.8+.2*grow), cy=S.cy;
+  glowP.setAttribute('d',arcD(CCX,cy,r,TH));railP.setAttribute('d',arcD(CCX,cy,r,TH));
+  bandP.setAttribute('d',arcD(CCX,cy,r-44,TH*.9));
+  btnHome.setAttribute('transform','translate('+(CCX-(r-44))+','+cy+')');
+  slots.forEach((o,i)=>{const p=pos(i,cy,r),rot=(180+TH-2*TH*i/(N-1)-180)*.26;
+    o.g.setAttribute('transform','translate('+p[0].toFixed(2)+','+p[1].toFixed(2)+') rotate('+Math.max(-9,Math.min(9,rot)).toFixed(2)+')')});
+  const v=pos(V,cy,r);
+  disc.setAttribute('cx',v[0]);disc.setAttribute('cy',v[1]);discGlow.setAttribute('cx',v[0]);discGlow.setAttribute('cy',v[1]);
+  label.setAttribute('x',(v[0]-44).toFixed(1));label.setAttribute('y',(v[1]+4).toFixed(1));
+  L.setAttribute('opacity',grow.toFixed(2));
+  rest.setAttribute('opacity',(.4*(1-grow)).toFixed(2));restG.setAttribute('opacity',(.08*(1-grow)).toFixed(2));
+}
+let t0=0;
+function raf(){ if(!S.on)return; const k=Math.min(1,(performance.now()-t0)/160);
+  paint(1-Math.pow(1-k,3)); hover(); requestAnimationFrame(raf)}
+function hover(){
+  if(!S.on)return; const r=R,dx=S.px-CCX,dy=S.py-S.cy,d=Math.hypot(dx,dy);
+  let tier = d>r+44?1 : d<r-70?-1:0;
+  let idx=-1;
+  if(tier===0){let a=Math.atan2(dy,dx)*180/Math.PI; if(a<0)a+=360;
+    if(a>=180-TH&&a<=180+TH){idx=Math.round((180+TH-a)/(2*TH)*(N-1));idx=Math.max(0,Math.min(N-1,idx))}}
+  if(tier!==S.tier){S.tier=tier;bandP.setAttribute('opacity',tier===1?.3:0);btnHome.setAttribute('opacity',tier===1?1:0)}
+  if(idx!==S.idx){
+    S.idx=idx;
+    slots.forEach((o,i)=>{o.b.setAttribute('transform',i===idx&&tier===0?'scale(1.2)':'scale(1)')});
+    if(idx>=0&&tier===0){disc.setAttribute('opacity',1);discGlow.setAttribute('opacity',.14);
+      label.setAttribute('opacity',.62);label.textContent=slots[idx].n}
+    else{disc.setAttribute('opacity',0);discGlow.setAttribute('opacity',0);label.setAttribute('opacity',0)}
+  }
+}
+function down(x,y){S.on=true;t0=performance.now();S.cy=cy0(y);S.px=x;S.py=y;S.idx=-1;S.tier=0;
+  tip.style.opacity=0;toast.classList.remove('on');requestAnimationFrame(raf)}
+function up(){ if(!S.on)return; S.on=false;
+  const msg=S.tier===1?'回桌面':(S.idx>=0?'打开：'+slots[S.idx].n:'取消');
+  toast.textContent=msg;toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),900);
+  L.setAttribute('opacity',0);rest.setAttribute('opacity',.4);restG.setAttribute('opacity',.08);
+  slots.forEach(o=>o.b.setAttribute('transform','scale(1)'));S.idx=-1;S.tier=0}
+
+/* 指针 */
+const svg=document.getElementById('svg');
+const map=ev=>{const r=svg.getBoundingClientRect();return[(ev.clientX-r.left)/r.width*W,(ev.clientY-r.top)/r.height*H]};
+svg.addEventListener('pointerdown',ev=>{const p=map(ev);if(p[0]>=W-26){svg.setPointerCapture(ev.pointerId);down(p[0],p[1])}});
+svg.addEventListener('pointermove',ev=>{const p=map(ev);S.px=p[0];S.py=p[1];if(S.on)hover()});
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+
+/* 自动演示 */
+document.getElementById('demo').onclick=()=>{
+  down(W-14,422);let k=0;
+  const id=setInterval(()=>{k+=.016;const t=Math.min(1,k/.95);
+    const a=(180+TH-2*TH*(.08+.7*t))*Math.PI/180;
+    S.px=CCX+R*Math.cos(a);S.py=422+R*Math.sin(a);hover();
+    if(t>=1){clearInterval(id);setTimeout(up,260)}},16)};
+
+/* 感应区 */
+let z=false;document.getElementById('zone').onclick=()=>{z=!z;zoneRect.setAttribute('opacity',z?.14:0)};
+
+/* 缩放 */
+function fit(){const s=Math.min(1,(innerHeight-40)/844,(innerWidth-400)/390);
+  stage.style.transform='scale('+s+')';stage.style.width=390*s+'px';stage.style.height=844*s+'px'}
+addEventListener('resize',fit);fit();
+</script></body></html>
+

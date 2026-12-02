@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#05070c">
+<title>弧轨 · 可交互原型</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#05070c;overflow:hidden;
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eef2f9}
+#stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#screen{position:relative;width:100%;height:100%;overflow:hidden;background:#0a0c12}
+@media(min-width:520px){
+  #screen{width:390px;height:844px;border-radius:44px;
+    box-shadow:0 0 0 1px rgba(255,255,255,.12),0 40px 90px -20px #000}
+}
+/* 模拟 App */
+.app{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;
+  -webkit-overflow-scrolling:touch;padding:16px 16px 96px;scrollbar-width:none}
+.app::-webkit-scrollbar{width:0;height:0;display:none}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin:44px 2px 14px}
+.head h1{font-size:22px;margin:0;letter-spacing:.5px}
+.head span{font-size:12px;color:#6b7a91}
+.chips{display:flex;gap:8px;margin-bottom:16px;overflow:hidden}
+.chip{font-size:12px;padding:6px 12px;border-radius:20px;background:rgba(255,255,255,.06);color:#a9b7cb;white-space:nowrap}
+.chip.on{background:#2f5bd6;color:#fff}
+.card{border-radius:18px;padding:16px;margin-bottom:12px;background:
+  linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.06)}
+.card h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.card p{margin:0;font-size:12.5px;color:#8a99ad;line-height:1.6}
+.thumb{height:110px;border-radius:14px;margin-bottom:12px}
+.row{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid rgba(255,255,255,.05)}
+.row .ico{width:40px;height:40px;border-radius:11px;flex:none}
+.row .txt{font-size:13.5px;line-height:1.5}
+.row .txt small{display:block;color:#77869b;font-size:11.5px}
+/* 覆盖层 */
+#layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+#edge{position:absolute;top:0;right:0;width:10px;height:100%;background:#3f7dff;opacity:0;transition:opacity .2s;pointer-events:none}
+.hud{position:absolute;left:12px;bottom:12px;font-size:10.5px;color:#8493a8;line-height:1.6;pointer-events:none;
+  background:rgba(10,14,22,.72);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:6px 10px;backdrop-filter:blur(8px)}
+.hud{opacity:0;transition:opacity .18s}.hud.on{opacity:1}
+.hud b{color:#c6d7f2;font-weight:500}
+.btns{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
+.btns button{border:1px solid rgba(255,255,255,.14);background:rgba(20,26,38,.85);color:#cfdcef;
+  padding:7px 11px;border-radius:9px;font-size:11.5px;backdrop-filter:blur(8px)}
+.toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.95);padding:12px 20px;border-radius:14px;
+  background:rgba(14,20,32,.92);border:1px solid rgba(255,255,255,.1);font-size:14px;opacity:0;
+  transition:opacity .16s,transform .16s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.tip{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;white-space:nowrap;
+  font-size:11.5px;color:#dfe8f7;background:rgba(22,30,46,.9);border:1px solid rgba(255,255,255,.09);
+  padding:7px 13px;border-radius:20px;transition:opacity .5s;pointer-events:none}
+</style></head>
+<body>
+<div id="stage"><div id="screen">
+  <div class="app" id="app">
+    <div class="head"><h1>今日</h1><span>9:41</span></div>
+    <div class="chips"><div class="chip on">全部</div><div class="chip">最近</div><div class="chip">收藏</div><div class="chip">待办</div></div>
+    <div class="thumb" style="background:linear-gradient(120deg,#26406e,#3b6fb8)"></div>
+    <div class="card"><h3>滚动试试</h3><p>用手指在内容上上下滑，滚动是正常的；再试着贴着右边缘往里蹭。</p></div>
+    <div class="card"><h3>这一块是模拟的普通 App</h3><p>它有一堆可点的行、可滚的内容，用来检验手势会不会误伤。</p></div>
+    <div class="row"><div class="ico" style="background:#3D6FE0"></div><div class="txt">音乐<small>刚刚播放</small></div></div>
+    <div class="row"><div class="ico" style="background:#D2564A"></div><div class="txt">相册<small>120 张新照片</small></div></div>
+    <div class="row"><div class="ico" style="background:#3A9B63"></div><div class="txt">浏览器<small>3 个标签页</small></div></div>
+    <div class="row"><div class="ico" style="background:#8465CC"></div><div class="txt">备忘录<small>昨天 22:14</small></div></div>
+    <div class="row"><div class="ico" style="background:#2E9CA3"></div><div class="txt">设置<small>系统更新可用</small></div></div>
+    <div class="row"><div class="ico" style="background:#C97A28"></div><div class="txt">工具<small>6 个</small></div></div>
+    <div class="row"><div class="ico" style="background:#5B8CFF"></div><div class="txt">提醒事项<small>2 项今天到期</small></div></div>
+  </div>
+  <svg id="layer" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="disc" cx=".35" cy=".28" r=".9">
+        <stop offset="0" stop-color="#FFF" stop-opacity=".2"/><stop offset="1" stop-color="#FFF" stop-opacity=".05"/></radialGradient>
+      <filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="7"/></filter>
+      <filter id="soft" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2"/></filter>
+      <filter id="drop" x="-60%" y="-60%" width="220%" height="220%">
+        <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#000" flood-opacity=".65"/></filter>
+    </defs>
+    <g id="rest"></g>
+    <g id="arc" opacity="0"></g>
+  </svg>
+  <div id="edge"></div>
+  <div class="tip" id="tip">贴着屏幕右边缘，往里蹭</div>
+  <div class="toast" id="toast"></div>
+  <div class="hud" id="hud"></div>
+  <div class="btns">
+    <button id="bZone">显示感应区</button>
+    <button id="bDemo">演示</button>
+    <button id="bReset">重置</button>
+  </div>
+</div></div>
+<script>
+const NS='http://www.w3.org/2000/svg';
+const stage=document.getElementById('stage'),screenEl=document.getElementById('screen');
+const svg=document.getElementById('layer'),gRest=document.getElementById('rest'),gArc=document.getElementById('arc');
+const app=document.getElementById('app'),toastEl=document.getElementById('toast'),tip=document.getElementById('tip');
+const hud=document.getElementById('hud'),edgeEl=document.getElementById('edge');
+const el=(n,a,t)=>{const x=document.createElementNS(NS,n);for(const k in a)x.setAttribute(k,a[k]);if(t!=null)x.textContent=t;return x};
+const APPS=[['#3D6FE0','circle','音乐'],['#D2564A','bars','相册'],['#C9922F','tri','视频'],['#3A9B63','star','浏览器'],
+            ['#8465CC','note','备忘录'],['#2E9CA3','sq','设置'],['#C97A28','bolt','工具']];
+const N=APPS.length,V=3;
+
+let W=0,H=0,k=1,CH=178,SAG=62,X0=0,R=0,TH=0,CCX=0,EDGE=10;
+let slots=[],restEls=[],disc,discGlow,label,labelPill,railP,railShadow,railGlowP,bandP,bandGlowP,homeChip;
+
+function build(){
+  const r=screenEl.getBoundingClientRect();
+  W=r.width;H=r.height;k=W/390;
+  CH=Math.min(178*k,H*0.205);SAG=62*k;X0=W-22*k;EDGE=Math.max(8,10*k);
+  R=(CH*CH+SAG*SAG)/(2*SAG);TH=Math.asin(CH/R)*180/Math.PI;CCX=X0+(R-SAG);
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  gRest.textContent='';gArc.textContent='';slots=[];restEls=[];
+
+  /* 静止小弧 */
+  const rr=k*25.5, cx=W+(25.5*k-3*k);
+  const d0=arcD(cx,H/2,rr,28);
+  gRest.appendChild(el('path',{d:d0,fill:'none',stroke:'#FFF','stroke-width':5*k,opacity:.10,filter:'url(#soft)'}));
+  const restA=el('path',{d:d0,fill:'none',stroke:'#FFF','stroke-width':2*k,'stroke-linecap':'round',opacity:.42});
+  gRest.appendChild(restA);restEls.push(restA);
+
+  /* 弧 */
+  railShadow=el('path',{fill:'none',stroke:'#000','stroke-width':7*k,opacity:.3,filter:'url(#soft)'});
+  railGlowP=el('path',{fill:'none',stroke:'#9CC4FF','stroke-width':15*k,opacity:.10,filter:'url(#glow)'});
+  railP=el('path',{fill:'none',stroke:'#FFF','stroke-width':1.7*k,'stroke-linecap':'round','stroke-opacity':.82});
+  bandGlowP=el('path',{fill:'none',stroke:'#FFF','stroke-width':5*k,opacity:0,filter:'url(#soft)'});
+  bandP=el('path',{fill:'none',stroke:'#FFF','stroke-width':1.1*k,opacity:0});
+  gArc.appendChild(railShadow);gArc.appendChild(railGlowP);gArc.appendChild(railP);
+  gArc.appendChild(bandGlowP);gArc.appendChild(bandP);
+
+  homeChip=el('g',{opacity:0});
+  homeChip.appendChild(el('circle',{r:17*k,fill:'#000','fill-opacity':.28}));
+  homeChip.appendChild(el('circle',{r:17*k,fill:'#FFF','fill-opacity':.18,stroke:'#FFF','stroke-opacity':.5,'stroke-width':.9}));
+  homeChip.appendChild(el('path',{d:'M0 6 L0 -5.4 M-4.8 -.6 L0 -5.8 L4.8 -.6',fill:'none',stroke:'#FFF',
+    'stroke-width':1.8*k,'stroke-linecap':'round','stroke-linejoin':'round'}));
+  gArc.appendChild(homeChip);
+
+  discGlow=el('circle',{r:34*k,fill:'#7FA8FF',opacity:0,filter:'url(#glow)'});
+  disc=el('circle',{r:32*k,fill:'url(#disc)',stroke:'#FFF','stroke-opacity':.18,'stroke-width':.8,opacity:0});
+  labelPill=el('rect',{rx:9*k,height:21*k,fill:'#000','fill-opacity':.62,stroke:'#FFF','stroke-opacity':.1,'stroke-width':.8,opacity:0});
+  label=el('text',{'text-anchor':'end',fill:'#FFF','font-size':12*k,'letter-spacing':.6*k,opacity:0});
+  gArc.appendChild(discGlow);gArc.appendChild(disc);
+
+  APPS.forEach(([c,gk,n])=>{
+    const slot=el('g',{opacity:0}),body=el('g',{filter:'url(#drop)'}),s=38*k;
+    body.appendChild(el('rect',{x:-s/2,y:-s/2,width:s,height:s,rx:9*k,fill:c}));
+    body.appendChild(el('rect',{x:-s/2+.4,y:-s/2+.4,width:s-.8,height:s-.8,rx:8.6*k,fill:'none',
+      stroke:'#FFF','stroke-opacity':.14,'stroke-width':.8}));
+    const gl=el('g',{fill:'#FFF','fill-opacity':.92});
+    if(gk==='circle')gl.appendChild(el('circle',{r:7*k}));
+    if(gk==='bars')[0,1,2].forEach(j=>gl.appendChild(el('rect',{x:(-7.2+j*5.3)*k,y:-6*k,width:3.2*k,height:12*k,rx:1.6*k})));
+    if(gk==='sq')gl.appendChild(el('rect',{x:-6.6*k,y:-6.6*k,width:13.2*k,height:13.2*k,rx:3.6*k,fill:'none',stroke:'#FFF','stroke-width':2.2*k}));
+    if(gk==='note'){gl.appendChild(el('circle',{cx:-3.2*k,cy:4.6*k,r:4*k}));gl.appendChild(el('rect',{x:.2*k,y:-8.2*k,width:2.4*k,height:12.8*k,rx:1.2*k}))}
+    if(gk==='tri')gl.appendChild(el('path',{d:'M0 '+-7.2*k+' L'+7.5*k+' '+6.2*k+' L'+(-7.5*k)+' '+(6.2*k)+'Z'}));
+    if(gk==='star')gl.appendChild(el('path',{d:'M0 '+(-8.6*k)+' L'+(2.6*k)+' '+(-2.7*k)+' L'+(8.7*k)+' '+(-2.1*k)+' L'+(4.2*k)+' '+(2*k)+' L'+(5.4*k)+' '+(8.1*k)+' L0 '+(4.9*k)+' L'+(-5.4*k)+' '+(8.1*k)+' L'+(-4.2*k)+' '+(2*k)+' L'+(-8.7*k)+' '+(-2.1*k)+' L'+(-2.6*k)+' '+(-2.7*k)+'Z'}));
+    if(gk==='bolt')gl.appendChild(el('path',{d:'M'+(1.3*k)+' '+(-8.2*k)+' L'+(-6.4*k)+' '+(1.2*k)+' L'+(-.6*k)+' '+(1.2*k)+' L'+(-1.3*k)+' '+(8.2*k)+' L'+(6.4*k)+' '+(-1.2*k)+' L'+(.6*k)+' '+(-1.2*k)+'Z'}));
+    body.appendChild(gl);slot.appendChild(body);gArc.appendChild(slot);
+    slots.push({g:slot,b:body,n:n});
+  });
+  gArc.appendChild(labelPill);
+  gArc.appendChild(label);
+  draw(0);
+}
+function pillPlace(){
+  const v=pos(V,S.cy,S.r||R),tw=Math.max(1,(label.textContent||'').length)*12*k+18*k;
+  labelPill.setAttribute('x',(v[0]-46*k-tw).toFixed(1));
+  labelPill.setAttribute('y',(v[1]-10.5*k).toFixed(1));
+  labelPill.setAttribute('width',tw.toFixed(1));
+  label.setAttribute('x',(v[0]-46*k-9*k).toFixed(1));label.setAttribute('y',(v[1]+4*k).toFixed(1));
+}
+function arcD(cx,cy,r,th){let d='';for(let i=0;i<=90;i++){const a=(180+th-2*th*i/90)*Math.PI/180;
+  d+=(i?'L':'M')+(cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2)}return d}
+function pos(i,cy,r){const a=(180+TH-2*TH*i/(N-1))*Math.PI/180;return[CCX+r*Math.cos(a),cy+r*Math.sin(a)]}
+function draw(grow){
+  const cy=S.cy,r=R*(.84+.16*grow);S.r=r;
+  railShadow.setAttribute('d',arcD(CCX,cy,r,TH));
+  railGlowP.setAttribute('d',arcD(CCX,cy,r,TH));
+  railP.setAttribute('d',arcD(CCX,cy,r,TH));
+  const rh=r+46*k;
+  bandP.setAttribute('d',arcD(CCX,cy,rh,TH*.5));
+  bandGlowP.setAttribute('d',arcD(CCX,cy,rh,TH*.5));
+  homeChip.setAttribute('transform','translate('+Math.max(28*k,CCX-rh).toFixed(1)+','+cy.toFixed(1)+')');
+  slots.forEach((o,i)=>{const p=pos(i,cy,r),rot=Math.max(-9,Math.min(9,(180+TH-2*TH*i/(N-1)-180)*.26));
+    o.g.setAttribute('transform','translate('+p[0].toFixed(2)+','+p[1].toFixed(2)+') rotate('+rot.toFixed(2)+')');
+    o.g.setAttribute('opacity',Math.max(0,Math.min(1,(grow-.28-Math.abs(i-V)*.07)/.28)).toFixed(2))});
+  const v=pos(V,cy,r);
+  disc.setAttribute('cx',v[0]);disc.setAttribute('cy',v[1]);
+  discGlow.setAttribute('cx',v[0]);discGlow.setAttribute('cy',v[1]);
+  pillPlace();
+  gArc.setAttribute('opacity',grow.toFixed(2));
+  gRest.setAttribute('opacity',(1-grow).toFixed(2));
+}
+
+/* 状态 */
+const S={on:false,cand:false,cy:H/2,x0:0,y0:0,px:0,py:0,idx:-1,tier:0,t0:0,passed:0};
+function paintHud(extra){
+  hud.classList.toggle('on',S.on);
+  hud.innerHTML='起手 <b>'+(S.on?'已接管':'无')+'</b> · 格 <b>'+(S.idx<0?'—':slots[S.idx].n)+'</b> · '+
+    (S.tier===1?'<b>回桌面</b>':S.tier===-1?'取消区':'弧上')+'<br>App 收到触摸：<b>'+S.passed+'</b> 次'+(extra||'');
+}
+function cyClamp(y){return Math.max(CH+34*k,Math.min(H-CH-34*k,y))}
+
+function activate(){
+  S.on=true;S.t0=performance.now();S.cy=cyClamp(S.y0);S.idx=-1;S.tier=0;
+  tip.style.opacity=0;document.body.style.touchAction='none';
+  const step=()=>{const q=Math.min(1,(performance.now()-S.t0)/160);draw(1-Math.pow(1-q,3));
+    if(q<1)requestAnimationFrame(step)};
+  requestAnimationFrame(step);
+}
+function hover(){
+  if(!S.on)return;
+  const dx=S.px-CCX,dy=S.py-S.cy,d=Math.hypot(dx,dy);
+  let tier = d>R+44*k?1:(d<R-70*k?-1:0), idx=-1;
+  if(tier===0){let a=Math.atan2(dy,dx)*180/Math.PI;if(a<0)a+=360;
+    if(a>=180-TH&&a<=180+TH){idx=Math.round((180+TH-a)/(2*TH)*(N-1));idx=Math.max(0,Math.min(N-1,idx))}}
+  if(tier!==S.tier){
+    S.tier=tier;
+    const home=tier===1;
+    bandP.setAttribute('opacity',home?.30:0);
+    bandGlowP.setAttribute('opacity',home?.07:0);
+    homeChip.setAttribute('opacity',home?1:0);
+    railP.setAttribute('stroke-opacity',home?.3:.82);
+    railGlowP.setAttribute('opacity',home?.04:.10);
+    railShadow.setAttribute('opacity',home?.15:.30);
+    slots.forEach(o=>o.g.setAttribute('opacity',home?.5:1));
+    if(home){disc.setAttribute('opacity',0);discGlow.setAttribute('opacity',0);label.setAttribute('opacity',0);labelPill.setAttribute('opacity',0);S.idx=-1}
+  }
+  if(idx!==S.idx){
+    S.idx=idx;
+    slots.forEach((o,i)=>o.b.setAttribute('transform',(i===idx&&tier===0)?'scale(1.22)':'scale(1)'));
+    if(idx>=0&&tier===0){disc.setAttribute('opacity',1);discGlow.setAttribute('opacity',.12);
+      label.setAttribute('opacity',.8);labelPill.setAttribute('opacity',1);label.textContent=slots[idx].n;pillPlace();
+      if(navigator.vibrate)navigator.vibrate(6)}
+    else{disc.setAttribute('opacity',0);discGlow.setAttribute('opacity',0);label.setAttribute('opacity',0);labelPill.setAttribute('opacity',0)}
+  }
+  paintHud();
+}
+function finish(){
+  if(!S.on){S.cand=false;return}
+  S.on=false;document.body.style.touchAction='';
+  const msg=S.tier===1?'回桌面':(S.idx>=0?'打开：'+slots[S.idx].n:'已取消');
+  if(S.tier===1||S.idx>=0){
+    const pick=S.tier===1?null:slots[S.idx];
+    if(pick)pick.b.setAttribute('transform','scale(1.5)');
+    gArc.style.transition='opacity .18s';gArc.setAttribute('opacity',0);
+    setTimeout(()=>{slots.forEach(o=>o.b.setAttribute('transform','scale(1)'));gArc.style.transition=''},200);
+  }else{
+    gArc.setAttribute('opacity',0);slots.forEach(o=>o.b.setAttribute('transform','scale(1)'));
+  }
+  gRest.setAttribute('opacity',1);
+  if(navigator.vibrate)navigator.vibrate(S.tier===1?[12]:[9]);
+  toastEl.textContent=msg;toastEl.classList.add('on');
+  setTimeout(()=>toastEl.classList.remove('on'),800);
+  S.cand=false;S.idx=-1;S.tier=0;paintHud();
+}
+
+/* 指针 */
+screenEl.addEventListener('pointerdown',e=>{
+  const r=screenEl.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  if(r.width-x<=EDGE){S.cand=true;S.x0=x;S.y0=y;S.px=x;S.py=y}
+  else S.passed++;
+  paintHud();
+},{passive:true});
+screenEl.addEventListener('pointermove',e=>{
+  const r=screenEl.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  if(!S.on&&S.cand&&(S.x0-x)>8){screenEl.setPointerCapture&&screenEl.setPointerCapture(e.pointerId);activate()}
+  if(S.on){if(e.cancelable)e.preventDefault();S.px=x;S.py=y;hover()}
+},{passive:false});
+screenEl.addEventListener('pointerup',e=>{
+  if(S.on)finish();else if(S.cand){S.cand=false;S.passed++;paintHud()}
+},{passive:true});
+screenEl.addEventListener('pointercancel',e=>{if(S.on)finish()});
+
+/* 按钮 */
+let zoneOn=false;
+document.getElementById('bZone').onclick=()=>{zoneOn=!zoneOn;edgeEl.style.opacity=zoneOn?.35:0;
+  document.getElementById('bZone').textContent=zoneOn?'隐藏感应区':'显示感应区'};
+document.getElementById('bDemo').onclick=demo;
+document.getElementById('bReset').onclick=()=>{S.passed=0;S.on=false;S.cand=false;
+  gArc.setAttribute('opacity',0);gRest.setAttribute('opacity',1);paintHud()};
+
+function demo(){
+  if(S.on)return;
+  S.cand=true;S.x0=W;S.y0=H*0.5;S.px=W;S.py=H*0.5;activate();
+  const tg=pos(V,S.cy,R),t0=performance.now();
+  const step=()=>{const q=Math.min(1,(performance.now()-t0)/460),e=1-Math.pow(1-q,3);
+    S.px=W+(tg[0]-W)*e;S.py=S.cy+(tg[1]-S.cy)*e;hover();
+    if(q<1)requestAnimationFrame(step);
+    else setTimeout(()=>{if(S.on)finish()},650)};
+  requestAnimationFrame(step);
+}
+/* 初始化 */
+addEventListener('resize',()=>{build();
+  if(S.on){S.idx=-1;S.tier=-1;draw(1);hover()}else draw(0);paintHud()});
+build();S.cy=H/2;paintHud();
+setTimeout(()=>tip.style.opacity=0,6000);
+
+/* 调试：?open=1 直接展开，?open=1&home=1 停在回桌面带 */
+(function(){
+  const q=new URLSearchParams(location.search);
+  if(!q.get('open'))return;
+  const home=q.get('home');
+  S.on=true;S.t0=performance.now()-300;S.cy=H*0.5;S.px=0;S.py=0;S.idx=-1;S.tier=0;
+  document.body.style.touchAction='none';
+  const p=pos(home?1:V,S.cy,R);
+  S.px=home?p[0]-70*k:p[0];S.py=home?p[1]+40*k:p[1];
+  draw(1);hover();
+})();
+</script>
+</body></html>

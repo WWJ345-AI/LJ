@@ -1,0 +1,141 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;background:#05070B;overflow:hidden}svg{display:block}</style></head>
+<body>
+<svg viewBox="0 0 390 844" width="1170" height="2532" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#0A0F1A"/><stop offset="0.5" stop-color="#070A11"/><stop offset="1" stop-color="#03050A"/>
+    </linearGradient>
+    <radialGradient id="edgeGlow" cx="1" cy="0.5" r="0.85">
+      <stop offset="0" stop-color="#6E9BFF" stop-opacity="0.20"/>
+      <stop offset="0.45" stop-color="#35538A" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="discGrad" cx="0.35" cy="0.28" r="0.9">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </radialGradient>
+    <linearGradient id="railGrad" gradientUnits="userSpaceOnUse" x1="0" y1="244" x2="0" y2="600">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.14" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.86" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="vign" cx="0.75" cy="0.5" r="0.85"><stop offset="0" stop-color="#000000" stop-opacity="0"/><stop offset="0.7" stop-color="#000000" stop-opacity="0.18"/><stop offset="1" stop-color="#000000" stop-opacity="0.55"/></radialGradient>
+    <linearGradient id="bandGrad" gradientUnits="userSpaceOnUse" x1="0" y1="284" x2="0" y2="560">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="0.75" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="8"/></filter>
+    <filter id="soft" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="drop" x="-60%" y="-60%" width="220%" height="220%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="390" height="844" fill="url(#bg)"/>
+  <rect width="390" height="844" fill="url(#edgeGlow)"/>
+
+  <rect width='390' height='844' fill='url(#vign)'/>
+
+  <g id="stage"></g>
+</svg>
+<script>
+const NS='http://www.w3.org/2000/svg';
+const stage=document.getElementById('stage');
+function el(n,a,txt){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e;}
+const state=new URLSearchParams(location.search).get('state')||'open';
+
+const X0=366, CY=422, CH=178;      // 基准线 x、圆心高度、半弦长
+function geom(sag,ch){ch=ch||CH;const R=(ch*ch+sag*sag)/(2*sag);return {R:R,CCX:X0+(R-sag),th:Math.asin(ch/R)*180/Math.PI,sag:sag};}
+function pt(g,aDeg,r){const a=aDeg*Math.PI/180;return [g.CCX+(r==null?g.R:r)*Math.cos(a), CY+(r==null?g.R:r)*Math.sin(a)];}
+function arcPath(g,r,from,to){let d='';const N=160;for(let i=0;i<=N;i++){const a=from+(to-from)*(i/N);const p=pt(g,a,r);d+=(i?'L':'M')+p[0].toFixed(2)+' '+p[1].toFixed(2);}return d;}
+
+const g=geom(62);
+
+const ICONS=[
+ {c:'#3D6FE0',g:'circle',n:'音乐'},{c:'#D2564A',g:'bars',n:'相册'},{c:'#C9922F',g:'tri',n:'视频'},
+ {c:'#3A9B63',g:'star',n:'浏览器'},{c:'#8465CC',g:'note',n:'备忘录'},{c:'#2E9CA3',g:'sq',n:'设置'},{c:'#C97A28',g:'bolt',n:'工具'}
+];
+const V=3, N=ICONS.length;
+
+function drawIcons(dim){
+  for(let i=0;i<N;i++){
+    const a=180+g.th-(2*g.th)*(i/(N-1));
+    const p=pt(g,a);
+    const rot=Math.max(-9,Math.min(9,(a-180)*0.26));
+    const isV=(i===V);
+    const size=isV?46:38;
+    const grp=el('g',{transform:'translate('+p[0].toFixed(2)+','+p[1].toFixed(2)+') rotate('+rot.toFixed(2)+')',opacity:dim?(isV?0.62:0.42):1});
+
+    if(isV && !dim){
+      grp.appendChild(el('circle',{cx:0,cy:0,r:46,fill:'#7FA8FF',opacity:0.13,filter:'url(#glow)'}));
+      grp.appendChild(el('circle',{cx:0,cy:0,r:32,fill:'url(#discGrad)',stroke:'#FFFFFF','stroke-opacity':0.18,'stroke-width':0.8}));
+    }
+    const body=el('g',{filter:'url(#drop)'});
+    body.appendChild(el('rect',{x:-size/2,y:-size/2,width:size,height:size,rx:size*0.24,fill:ICONS[i].c}));
+    body.appendChild(el('rect',{x:-size/2,y:-size/2,width:size,height:size,rx:size*0.24,fill:'#FFFFFF',opacity:0.10}));
+    body.appendChild(el('rect',{x:-size/2,y:-size/2,width:size,height:size*0.5,rx:size*0.24,fill:'#FFFFFF',opacity:0.07}));
+    body.appendChild(el('rect',{x:-size/2+0.4,y:-size/2+0.4,width:size-0.8,height:size-0.8,rx:size*0.235,fill:'none',stroke:'#FFFFFF','stroke-opacity':0.14,'stroke-width':0.8}));
+    grp.appendChild(body);
+
+    const s=size/40, k=ICONS[i].g;
+    const gl=el('g',{fill:'#FFFFFF','fill-opacity':0.92,transform:'scale('+s+')'});
+    if(k==='circle') gl.appendChild(el('circle',{cx:0,cy:0,r:7.4}));
+    if(k==='bars'){[0,1,2].forEach(j=>gl.appendChild(el('rect',{x:-7.6+j*5.6,y:-6.4,width:3.4,height:12.8,rx:1.7})));}
+    if(k==='tri') gl.appendChild(el('path',{d:'M0 -7.6 L7.9 6.6 L-7.9 6.6 Z'}));
+    if(k==='star') gl.appendChild(el('path',{d:'M0 -9 L2.7 -2.9 L9.1 -2.2 L4.4 2.1 L5.7 8.5 L0 5.1 L-5.7 8.5 L-4.4 2.1 L-9.1 -2.2 L-2.7 -2.9 Z'}));
+    if(k==='note'){gl.appendChild(el('circle',{cx:-3.4,cy:4.8,r:4.2}));gl.appendChild(el('rect',{x:0.2,y:-8.6,width:2.5,height:13.4,rx:1.25}));gl.appendChild(el('path',{d:'M2.7 -8.6 L7.6 -7.1 L7.6 -4.4 L2.7 -5.9 Z'}));}
+    if(k==='sq') gl.appendChild(el('rect',{x:-7,y:-7,width:14,height:14,rx:3.8,fill:'none',stroke:'#FFFFFF','stroke-width':2.3,'stroke-opacity':0.92}));
+    if(k==='bolt') gl.appendChild(el('path',{d:'M1.4 -8.6 L-6.8 1.3 L-0.6 1.3 L-1.4 8.6 L6.8 -1.3 L0.6 -1.3 Z'}));
+    grp.appendChild(gl);
+    stage.appendChild(grp);
+
+    if(isV && !dim){
+      const label=el('text',{x:(p[0]-44).toFixed(2),y:(p[1]+4).toFixed(2),'text-anchor':'end',fill:'#FFFFFF','fill-opacity':0.62,'font-size':12,'letter-spacing':1.2,'font-family':'PingFang SC, Microsoft YaHei, sans-serif'},ICONS[i].n);
+      stage.appendChild(label);
+    }
+  }
+}
+
+if(state==='idle'){
+  const gi=geom(3,12);
+  const p=arcPath(gi,null,180+gi.th,180-gi.th);
+  stage.appendChild(el('path',{d:p,fill:'none',stroke:'#FFFFFF','stroke-width':'6','stroke-linecap':'round',opacity:0.09,filter:'url(#soft)'}));
+  stage.appendChild(el('path',{d:p,fill:'none',stroke:'#FFFFFF','stroke-width':'2','stroke-linecap':'round',opacity:0.42}));
+  const mid=pt(gi,180);
+  stage.appendChild(el('circle',{cx:mid[0],cy:mid[1],r:2.4,fill:'#FFFFFF',opacity:0.5,filter:'url(#soft)'}));
+}
+
+if(state==='open'||state==='home'){
+  const dim=(state==='home');
+  const rail=arcPath(g,null,180+g.th,180-g.th);
+  stage.appendChild(el('path',{d:rail,fill:'none',stroke:'#8FB8FF','stroke-width':'16','stroke-linecap':'round',opacity:dim?0.05:0.09,filter:'url(#glow)'}));
+  stage.appendChild(el('path',{d:rail,fill:'none',stroke:'url(#railGrad)','stroke-width':'1.4','stroke-linecap':'round'}));
+
+  if(state==='home'){
+    const gb={R:g.R-44,CCX:g.CCX,th:g.th*0.9};
+    const po=arcPath(gb,null,180+gb.th,180-gb.th);
+    stage.appendChild(el('path',{d:po,fill:'none',stroke:'#FFFFFF','stroke-width':'4',opacity:0.06,filter:'url(#soft)'}));
+    stage.appendChild(el('path',{d:po,fill:'none',stroke:'url(#bandGrad)','stroke-width':'1'}));
+    const b=pt(gb,180);
+    stage.appendChild(el('circle',{cx:b[0],cy:b[1],r:16,fill:'#FFFFFF',opacity:0.09}));
+    stage.appendChild(el('path',{d:'M'+b[0]+' '+(b[1]+6.4)+' L'+b[0]+' '+(b[1]-5.4)+' M'+(b[0]-4.8)+' '+(b[1]-0.6)+' L'+b[0]+' '+(b[1]-5.8)+' L'+(b[0]+4.8)+' '+(b[1]-0.6),
+      fill:'none',stroke:'#FFFFFF','stroke-width':1.6,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.9}));
+  }
+
+  drawIcons(dim);
+
+  if(!dim){
+    const sheen=arcPath(g,null,180+5,180-5);
+    stage.appendChild(el('path',{d:sheen,fill:'none',stroke:'#FFFFFF','stroke-width':'2.2','stroke-linecap':'round',opacity:0.9,filter:'url(#soft)'}));
+  }
+}
+</script>
+</body></html>
+
+
