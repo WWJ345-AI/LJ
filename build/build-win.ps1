@@ -6,7 +6,7 @@
   1. 编译 src\LCOrbit\Core\*.m 和 src\LCFloatingMenu\*.m（-Os，隐藏可见性，去掉局部符号）
   2. 链接成一个 LCFloatingMenu.dylib（install name @rpath/LCFloatingMenu.dylib，iOS 16.0+）
   3. 自动读 FMKit.h 里的 FM_MENU_VERSION 当版本号，嵌入 git 提交哈希
-  4. 输出到固定文件夹 D:\桌面\LCFloatingMenu\LCFloatingMenu.dylib + 使用说明.txt（含 SHA256）；每版覆盖，不再按版本新建文件夹
+  4. 输出到固定文件夹 D:\桌面\LCFloatingMenu\LCFloatingMenu-<版本>.dylib + 使用说明.txt（含 SHA256）；每版覆盖，不再按版本新建文件夹
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File build-win.ps1   # 正常出版本
@@ -146,7 +146,7 @@ if ($exported | Where-Object { $_ -match ' T (_Clamp|_RGBA|_SetPref|_BoolPref|_G
 
 # ---------------------------------------------------------------- 7. 输出
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-$dst = Join-Path $OutDir 'LCFloatingMenu.dylib'
+$dst = Join-Path $OutDir "LCFloatingMenu-$Version.dylib"
 Copy-Item -LiteralPath $dll -Destination $dst -Force
 $hash = (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash
 $bytes = (Get-Item -LiteralPath $dst).Length
@@ -167,8 +167,11 @@ $notes
 
 【装法】
 
-1. 把 LCFloatingMenu.dylib 覆盖到 LiveContainer 里原来放 dylib 的位置
-   （Tweaks 文件夹，和 1.0.94 同一个地方；或者用你以前的共享插件方式）。
+1. 把 LCFloatingMenu-$Version.dylib 放进 LiveContainer 里放 dylib 的位置
+   （Tweaks 文件夹，和以前同一个地方；或者用你以前的共享插件方式）。
+   注意：Tweaks 里只能留这一个，装之前把旧的 LCFloatingMenu-*.dylib 删掉 ——
+   TweakLoader 会把目录里每个 .dylib 都加载一遍，留两个就会打架。
+   文件名带版本号不影响加载：里面的 install name 还是 @rpath/LCFloatingMenu.dylib。
 2. 完全退出 LiveContainer（后台划掉）再打开，让新 dylib 重新加载。
 3. 打开 微珠设置 → 关于，确认版本号是 v$Version，提交号是 $commitLine。
 
@@ -184,7 +187,7 @@ $notes
 
 【SHA256】
 
-LCFloatingMenu.dylib
+LCFloatingMenu-$Version.dylib
 $hash
 大小：$bytes 字节
 "@
