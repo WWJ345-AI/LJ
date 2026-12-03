@@ -239,8 +239,7 @@
                     [self applyWheelSettingsTo:wheel];
                     [wheel beginInView:self.overlayView
                                 center:self.orb.center
-                                 items:_wheelItems
-                                radius:Clamp(FloatPref(@"wheelRadius",118),90,170)];
+                                 items:_wheelItems];
                 }
             }
             if(_wheelActive) {

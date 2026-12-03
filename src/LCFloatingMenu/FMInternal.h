@@ -138,11 +138,6 @@
                         format:(NSString *(^)(CGFloat))format hint:(NSString *)hintText;
 - (void)settingArcGapRow:(UIStackView *)s;
 - (void)settingIconSizeRow:(UIStackView *)s;
-// v1.3: the two new wheel rows — how far the arc opens on both sides, and
-// how plump the arc's belly is (1.0 = the circular arc of every older build).
-- (void)settingSpreadRow:(UIStackView *)s;
-- (void)settingBellyRow:(UIStackView *)s;
-- (NSString *)wheelBellyText:(CGFloat)value;
 - (NSString *)wheelIconSizeText:(CGFloat)value;
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel;
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag;
@@ -384,7 +379,13 @@
 - (UIView *)gestureLegendRow:(NSString *)symbol title:(NSString *)title detail:(NSString *)detail;
 - (void)gestureSettingsInStack:(UIStackView *)s;
 - (void)settingWheelLiveSlider:(UIStackView *)s title:(NSString *)title key:(NSString *)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format hint:(NSString *)hintText;
-- (void)settingWheelSizeRow:(UIStackView *)s;
+// v1.3: the wheel's shape as three decoupled sliders (reach/span/bulge —
+// they replaced the old 转盘大小 radius row) and the pref handover behind them.
+- (void)settingReachRow:(UIStackView *)s;
+- (void)settingSpanRow:(UIStackView *)s;
+- (void)settingBulgeRow:(UIStackView *)s;
+- (NSString *)wheelBulgeText:(CGFloat)value;
+- (NSDictionary *)wheelShapeValues;
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag;
 - (void)settingSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(float)min max:(float)max def:(float)def tag:(NSInteger)tag;
 - (void)settingValueSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format;

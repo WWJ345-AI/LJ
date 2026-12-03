@@ -146,34 +146,57 @@
     UIView *card=FMCreateGroupedCard(@[row],16);
     if(card) [s addArrangedSubview:card];
 }
-- (void)settingWheelSizeRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"转盘大小" key:@"wheelRadius" min:90 max:170 def:118 tag:40
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"半径 %.0f 点",v];}
-                           hint:@"按住拖动，屏幕上会显示真实大小的转盘；松手后停 1.5 秒消失"];
+// v1.3: the wheel's shape in three decoupled dimensions — each slider owns
+// exactly one thing on screen (see LCOrbitWheel.h): reach how far the middle
+// icon sits from the bead, span how wide the ends open, bulge how much the
+// middle stands off the chord. The defaults are the built-in arc of every
+// version so far.
+- (void)settingReachRow:(UIStackView *)s {
+    NSDictionary *shape=[self wheelShapeValues];
+    [self settingWheelLiveSlider:s title:@"伸展距离" key:@"wheelReach" min:60 max:260
+                              def:[shape[@"reach"] doubleValue] tag:40
+                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}
+                           hint:@"按住拖动，转盘实时伸远收近；张开的宽度和弧的鼓度不变"];
 }
-// v1.3: how far the arc opens on both sides of the bead. The dashed ring and
-// the yellow strip always follow the full setting, so the drag always shows
-// movement; with few icons the icons themselves only spread as far as they
-// need, exactly as before.
-- (void)settingSpreadRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"张开弧度" key:@"wheelSpreadAngle" min:30 max:120 def:76 tag:41
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"±%.0f°",v];}
-                           hint:@"按住拖动，转盘两边的弧实时开合；图标少时只张开到够放为止"];
+- (void)settingSpanRow:(UIStackView *)s {
+    NSDictionary *shape=[self wheelShapeValues];
+    [self settingWheelLiveSlider:s title:@"张开宽度" key:@"wheelSpan" min:80 max:520
+                              def:[shape[@"span"] doubleValue] tag:41
+                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}
+                           hint:@"按住拖动，两边图标实时上下张开收拢；伸出的距离和鼓度不变"];
 }
-// v1.3: the belly of the arc. 100% is the circular arc every version so far
-// has drawn; left of that the arc flattens toward the chord, right of it the
-// middle bulges out. The label also says the sagitta (弦高) the current
-// radius and spread add up to — the number the mock-ups annotate.
-- (void)settingBellyRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"弧的饱扁" key:@"wheelBelly" min:0.4 max:1.6 def:1.0 tag:42
-                         format:^NSString *(CGFloat v){return [self wheelBellyText:v];}
-                           hint:@"按住拖动，弧的肚子实时变胖变瘦；100% 是正圆弧"];
+- (void)settingBulgeRow:(UIStackView *)s {
+    NSDictionary *shape=[self wheelShapeValues];
+    [self settingWheelLiveSlider:s title:@"弧的鼓度" key:@"wheelBulge" min:6 max:220
+                              def:[shape[@"bulge"] doubleValue] tag:42
+                         format:^NSString *(CGFloat v){return [self wheelBulgeText:v];}
+                           hint:@"按住拖动，弧中间实时鼓起压平；到伸展距离就是半圆（最胖）"];
 }
-- (NSString *)wheelBellyText:(CGFloat)value {
+// The bulge label: the sagitta in points, and the ceiling — a bulge past the
+// reach would curl the ends behind the bead, so the arc stops at the
+// semicircle and the label says so.
+- (NSString *)wheelBulgeText:(CGFloat)value {
+    NSDictionary *shape=[self wheelShapeValues];
+    CGFloat reach=[shape[@"reach"] doubleValue];
+    if(value >= reach) return [NSString stringWithFormat:@"%.0f 点（半圆最胖）",reach];
+    return [NSString stringWithFormat:@"%.0f 点",value];
+}
+// v1.3: the shape prefs, with the 1.1.7 handover — an old config only has
+// wheelRadius, so the three values that draw the identical built-in arc
+// (the 76° circle at that radius) stand in until the sliders are touched.
+// Nothing is written back; the first slider release saves the new keys.
+- (NSDictionary *)wheelShapeValues {
+    id saved=[HostDefaults() objectForKey:Pref(@"wheelReach")];
+    if([saved isKindOfClass:NSNumber.class])
+        return @{@"reach":@(Clamp(FloatPref(@"wheelReach",118),60,260)),
+                 @"span":@(Clamp(FloatPref(@"wheelSpan",229),80,520)),
+                 @"bulge":@(Clamp(FloatPref(@"wheelBulge",90),6,220))};
     CGFloat radius=Clamp(FloatPref(@"wheelRadius",118),90,170);
-    CGFloat spread=Clamp(FloatPref(@"wheelSpreadAngle",76),30,120)*M_PI/180.0;
-    CGFloat sagitta=value*radius*(1-cos(spread));
-    return [NSString stringWithFormat:@"%.0f%% · 弦高 %.0f 点",value*100,sagitta];
+    // The built-in arc: half angle 1.33 rad (≈76°), a plain circle — span and
+    // bulge follow from the old radius.
+    return @{@"reach":@(radius),
+             @"span":@(2*radius*sin(1.33)),
+             @"bulge":@(radius*(1-cos(1.33)))};
 }
 - (void)settingArcGapRow:(UIStackView *)s {
     [self settingWheelLiveSlider:s title:@"黄弧距离" key:@"wheelArcGap" min:20 max:110 def:48 tag:43
@@ -237,25 +260,34 @@
     [self applyWheelSettingsTo:wheel];
     [wheel beginInView:host
                 center:[self wheelPreviewCenterInHost:host]
-                 items:items
-                radius:Clamp(FloatPref(@"wheelRadius",118),90,170)];
+                 items:items];
 }
-// The four wheel settings beginInView does not take as parameters.
+// The wheel settings beginInView does not take as parameters.
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel {
     wheel.homeGap=Clamp(FloatPref(@"wheelArcGap",48),20,110);
     wheel.iconSizeOverride=Clamp(FloatPref(@"wheelIconSize",0),0,64);
-    // v1.3: the spread slider stores degrees; the wheel works in radians.
-    // 76° is the built-in arc every version so far has drawn, so an old
-    // config with no value looks exactly as before.
-    wheel.spreadHalfAngle=Clamp(FloatPref(@"wheelSpreadAngle",76),30,120)*M_PI/180.0;
-    wheel.bellyScale=Clamp(FloatPref(@"wheelBelly",1.0),.4,1.6);
+    // v1.3: the shape in three decoupled dimensions; wheelShapeValues carries
+    // the 1.1.7 wheelRadius handover.
+    NSDictionary *shape=[self wheelShapeValues];
+    [wheel setShapeReach:[shape[@"reach"] doubleValue]
+                    span:[shape[@"span"] doubleValue]
+                   bulge:[shape[@"bulge"] doubleValue]];
 }
 - (void)updateWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value {
     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
     if(!wheel.isActive || !wheel.previewMode) [self showWheelPreview];
     if(!wheel.isActive || !wheel.previewMode) return;
-    if(slider.tag==40) {
-        [wheel setRadiusLive:Clamp(value,90,170)];
+    // v1.3: the three shape sliders re-lay the running wheel out in place —
+    // the dragged one changes, the other two hold their stored values.
+    if(slider.tag==40 || slider.tag==41 || slider.tag==42) {
+        NSDictionary *shape=[self wheelShapeValues];
+        CGFloat reach=[shape[@"reach"] doubleValue];
+        CGFloat span=[shape[@"span"] doubleValue];
+        CGFloat bulge=[shape[@"bulge"] doubleValue];
+        if(slider.tag==40) reach=value;
+        else if(slider.tag==41) span=value;
+        else bulge=value;
+        [wheel setShapeLiveReach:reach span:span bulge:bulge];
         return;
     }
     if(slider.tag==43) {
@@ -264,16 +296,6 @@
     }
     if(slider.tag==44) {
         [wheel setIconSizeLive:Clamp(value,0,64)];
-        return;
-    }
-    // v1.3: the spread and belly sliders re-lay the running wheel out in
-    // place, exactly like the radius one above.
-    if(slider.tag==41) {
-        [wheel setSpreadLive:Clamp(value,30,120)*M_PI/180.0];
-        return;
-    }
-    if(slider.tag==42) {
-        [wheel setBellyLive:Clamp(value,.4,1.6)];
         return;
     }
     // A different app count changes which icons sit on the ring, so the wheel
@@ -285,8 +307,7 @@
     [self applyWheelSettingsTo:wheel];
     [wheel beginInView:host
                 center:[self wheelPreviewCenterInHost:host]
-                 items:items
-                radius:Clamp(FloatPref(@"wheelRadius",118),90,170)];
+                 items:items];
 }
 - (CGPoint)wheelPreviewCenterInHost:(UIView *)host {
     CGSize size=host.bounds.size;

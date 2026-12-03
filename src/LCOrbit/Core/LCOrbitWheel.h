@@ -26,15 +26,18 @@ NS_ASSUME_NONNULL_BEGIN
 // Air between the ring and the desktop strip, in points, not scaled with the
 // ring. Set before beginInView:…; 0 means the built-in default.
 @property(nonatomic, assign) CGFloat homeGap;
-// v1.3: how far the arc opens on both sides, in radians (half angle).
-// 0 means the built-in default (~76°). The screen-edge shrink still applies
-// on top, so icons never leave the screen. Set before beginInView:….
-@property(nonatomic, assign) CGFloat spreadHalfAngle;
-// v1.3: how plump the arc's belly is. 1 = the current circular arc; below 1
-// the arc flattens (the middle pulls in toward the chord), above 1 it bulges
-// out. The icons' angles follow spreadHalfAngle only — the two settings are
-// independent. Set before beginInView:…; 0 is treated as 1.
-@property(nonatomic, assign) CGFloat bellyScale;
+// v1.3: the wheel's shape, as three decoupled visual dimensions. Each one
+// owns exactly one thing on screen, so dragging any slider leaves the other
+// two untouched:
+//   reach — how far the middle icon sits from the bead (the wheel stretches
+//           out toward the screen centre);
+//   span  — the full vertical opening between the two end icons (the chord);
+//   bulge — how far the middle icon sits beyond that chord (the sagitta;
+//           0 is a straight vertical line, = reach is a semicircle).
+// Derived per layout: halfAngle = acos(1 - bulge/reach),
+// radius = (span/2)/sin(halfAngle), belly = reach/radius. The screen-edge
+// shrink still clamps the half angle on top, so icons never leave the screen.
+- (void)setShapeReach:(CGFloat)reach span:(CGFloat)span bulge:(CGFloat)bulge;
 // Fixed icon size in points; 0 (the default) sizes the icons from the ring.
 @property(nonatomic, assign) CGFloat iconSizeOverride;
 // YES once a layout has had to cut the requested icon size so the icons on the
@@ -43,29 +46,23 @@ NS_ASSUME_NONNULL_BEGIN
 
 // items: @{@"icon": UIImage, @"title": NSString, @"payload": id}
 // An item may also carry @"dock": @YES to be pinned to the bottom of the arc,
-// and @"background": UIColor to sit on a disc. radius is the ring radius in
-// points; icon size, icon spacing and the dead zone all scale with it, so one
-// number grows or shrinks the whole wheel as a piece.
+// and @"background": UIColor to sit on a disc. The shape is whatever
+// setShapeReach:span:bulge: last set (the built-in arc until then); icon size
+// and the dead zone scale with it.
 // The view is a full-screen transparent overlay added to `view`; it never
 // receives touches itself.
 - (void)beginInView:(UIView *)view
-             center:(CGPoint)center
-              items:(NSArray<NSDictionary *> *)items
-             radius:(CGFloat)radius;
+              center:(CGPoint)center
+               items:(NSArray<NSDictionary *> *)items;
 - (void)updatePoint:(CGPoint)point;
-// Re-lays out a running wheel around a new ring radius. Icons, their spacing,
-// the dead zone and the desktop strip follow exactly as in beginInView, but
-// nothing is torn down, so a thumb dragging a slider sees it move in place.
-- (void)setRadiusLive:(CGFloat)radius;
-// Gives a running wheel a fixed icon size (0 = back to following the ring).
+// v1.3: re-lays out a running wheel around a new shape triple. The dashed
+// ring, the yellow strip and the icons all move in place — nothing is torn
+// down, so a thumb dragging a slider sees it happen live.
+- (void)setShapeLiveReach:(CGFloat)reach span:(CGFloat)span bulge:(CGFloat)bulge;
+// Gives a running wheel a fixed icon size (0 = back to following the shape).
 - (void)setIconSizeLive:(CGFloat)size;
 // Moves the desktop strip of a running wheel nearer or further from the ring.
 - (void)setHomeGapLive:(CGFloat)gap;
-// v1.3: re-lays out a running wheel around a new arc half angle (radians).
-// The dashed ring, the yellow strip and the icons open and close in place.
-- (void)setSpreadLive:(CGFloat)radians;
-// v1.3: gives a running wheel a new belly scale (1 = circular arc).
-- (void)setBellyLive:(CGFloat)scale;
 - (void)cancel;
 
 @end

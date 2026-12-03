@@ -350,10 +350,11 @@
                           format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
-    [self settingWheelSizeRow:s];
-    // v1.3: the arc's spread and belly, right after the size they shape.
-    [self settingSpreadRow:s];
-    [self settingBellyRow:s];
+    // v1.3: the shape in three decoupled dimensions — stretch, opening, bulge
+    // (they replace the old 转盘大小 radius slider).
+    [self settingReachRow:s];
+    [self settingSpanRow:s];
+    [self settingBulgeRow:s];
     [self settingIconSizeRow:s];
     [self settingArcGapRow:s];
 }
@@ -467,22 +468,22 @@
 }
 - (NSString *)valueSliderTextForTag:(NSInteger)tag value:(CGFloat)value {
     if(tag==29) return [NSString stringWithFormat:@"%.0f 分钟",value];
-    if(tag==40) return [NSString stringWithFormat:@"半径 %.0f 点",value];
+    // v1.3: the shape sliders all read in points; the bulge names the
+    // semicircle ceiling when it gets there.
+    if(tag==40) return [NSString stringWithFormat:@"%.0f 点",value];
+    if(tag==41) return [NSString stringWithFormat:@"%.0f 点",value];
+    if(tag==42) return [self wheelBulgeText:value];
     if(tag==43) return [NSString stringWithFormat:@"离圈 %.0f 点",value];
     if(tag==44) return [self wheelIconSizeText:value];
-    // v1.3: the spread shows the half angle both sides; the belly shows the
-    // scale plus the sagitta (弦高) it works out to at the current size.
-    if(tag==41) return [NSString stringWithFormat:@"±%.0f°",value];
-    if(tag==42) return [self wheelBellyText:value];
     if(tag==39) return [NSString stringWithFormat:@"%.0f 个",value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag {
     if(tag==39) return @"wheelItemCount";
-    if(tag==40) return @"wheelRadius";
-    if(tag==41) return @"wheelSpreadAngle";
-    if(tag==42) return @"wheelBelly";
+    if(tag==40) return @"wheelReach";
+    if(tag==41) return @"wheelSpan";
+    if(tag==42) return @"wheelBulge";
     if(tag==43) return @"wheelArcGap";
     if(tag==44) return @"wheelIconSize";
     if(tag==29) return @"keepAliveMinutes";
@@ -493,10 +494,9 @@
     NSString *key=[self valueSliderKeyForTag:slider.tag];
     if(!key) return;
     // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
-    // step in 5; v1.3: the wheel's belly steps in 0.05; the others stay whole points.
+    // step in 5; the others stay whole points.
     CGFloat value=slider.tag==46 ? round(slider.value*20)/20
-               :(slider.tag==42 ? round(slider.value*20)/20
-               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value)));
+               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];

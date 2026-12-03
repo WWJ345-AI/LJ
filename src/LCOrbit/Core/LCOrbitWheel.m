@@ -9,7 +9,6 @@ static const CGFloat kWheelDeadZone = 38.0;       // at the reference radius
 // yellow arc: close enough to read as "just outside the ring", far enough
 // that aiming at an outer icon never trips it.
 static const CGFloat kWheelHomeGap = 48.0;
-static const CGFloat kWheelArcHalfAngle = 1.33;   // ~76 degrees either side
 // Centre-to-centre spacing keeps this much clear air between two icons when
 // the arc has room, so a short row of apps never looks glued together.
 static const CGFloat kWheelIconGap = 26.0;
@@ -35,18 +34,22 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 @property(nonatomic) CGPoint center;
 @property(nonatomic) CGFloat baseAngle;
 @property(nonatomic) CGFloat halfAngle;
-// v1.3: the clamped belly scale layoutInSize works with (bellyScale as set,
-// defaulted to 1 and clamped to the slider's range). The bulge axis is always
-// horizontal — baseAngle is 0 or π — so the squash is a plain x scale.
+// v1.3: the clamped belly (the ellipse's bulge-axis semi-axis over the
+// perpendicular one). The bulge axis is always horizontal — baseAngle is 0 or
+// π — so the squash is a plain x scale.
 @property(nonatomic) CGFloat belly;
+// v1.3: the shape as the three decoupled dimensions (see the header).
+// layoutInSize writes the clamped values back, so iconCenterAtIndex and the
+// dock placement read exactly what was laid out.
+@property(nonatomic) CGFloat shapeReach;
+@property(nonatomic) CGFloat shapeSpan;
+@property(nonatomic) CGFloat shapeBulge;
 @property(nonatomic) BOOL facingLeft;
 @property(nonatomic) CGFloat iconSize;
 @property(nonatomic) NSInteger dockIndex;
 @property(nonatomic) NSInteger arcCount;
 @property(nonatomic) NSInteger lastHapticIndex;
 @property(nonatomic) CFTimeInterval lastHapticAt;
-// The radius as asked for, before the clamp, so a live relayout can reuse it.
-@property(nonatomic) CGFloat requestedRadius;
 @property(nonatomic, readwrite) BOOL iconSizeCapped;
 @end
 
@@ -60,9 +63,8 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 }
 
 - (void)beginInView:(UIView *)view
-             center:(CGPoint)center
-              items:(NSArray<NSDictionary *> *)items
-             radius:(CGFloat)radius {
+              center:(CGPoint)center
+               items:(NSArray<NSDictionary *> *)items {
     [self teardown];
     if(!view || items.count == 0) return;
     self.active = YES;
@@ -72,8 +74,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     self.lastHapticAt = 0;
     self.items = items;
     self.center = center;
-    self.requestedRadius = radius;
-    [self layoutInSize:view.bounds.size radius:radius];
+    [self layoutInSize:view.bounds.size];
     self.haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [self.haptic prepare];
 
@@ -90,39 +91,54 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [self animateIn];
 }
 
-// Everything that depends on the ring radius lives here, so a running wheel
-// given a new radius ends up exactly where beginInView would have put it.
-- (void)layoutInSize:(CGSize)size radius:(CGFloat)radius {
+// Everything that depends on the shape lives here, so a running wheel given a
+// new shape ends up exactly where beginInView would have put it.
+- (void)layoutInSize:(CGSize)size {
     CGFloat width = size.width;
     CGFloat height = size.height;
-    self.radius = fmax(70, fmin(220, radius));
-    // The ring scales the dead zone under the finger; icons scale with it only
-    // while no fixed size is set.
-    CGFloat scale = self.radius / kWheelReferenceRadius;
+    // v1.3: the shape as three decoupled dimensions (see the header). The
+    // defaults are the built-in arc of every version so far — reach 118,
+    // span 229, bulge 90 draw exactly the old 76° circle of radius 118.
+    CGFloat reach = fmax(60, fmin(260, self.shapeReach > 0 ? self.shapeReach : 118));
+    CGFloat span = fmax(80, fmin(520, self.shapeSpan > 0 ? self.shapeSpan : 229));
+    CGFloat bulge = fmax(6, fmin(220, self.shapeBulge > 0 ? self.shapeBulge : 90));
+    // A bulge past the reach would curl the ends behind the bead and off the
+    // screen; the fattest arc is the semicircle, bulge == reach.
+    if(bulge > reach * .995) bulge = reach * .995;
+    self.shapeReach = reach;
+    self.shapeSpan = span;
+    self.shapeBulge = bulge;
+    // halfAngle from the bulge ratio; the perpendicular semi-axis from the
+    // span. The bulge semi-axis is the reach itself, so the middle icon sits
+    // exactly the set distance out and the ends exactly span apart.
+    CGFloat half = (CGFloat)acos((double)(1.0 - bulge / reach));
+    self.radius = (span * .5) / (CGFloat)sin((double)half);
+    self.belly = fmax(.05, fmin(5.0, reach / MAX(self.radius, 1)));
     NSInteger count = self.items.count;
+    // "Follow" icons scale with the shape's overall size — the geometric mean
+    // of the reach and the derived radius, which is exactly 1:1 for the
+    // built-in arc (118 = kWheelReferenceRadius).
+    CGFloat scale = (CGFloat)sqrt((double)(reach * self.radius)) / kWheelReferenceRadius;
     CGFloat baseIcon = count >= 9 ? 30 : (count >= 8 ? 32 : (count >= 6 ? 40 : 44));
     self.iconSize = self.iconSizeOverride > 0 ? self.iconSizeOverride : MAX(24, baseIcon * scale);
     self.iconGap = kWheelIconGap;
-    self.deadZone = kWheelDeadZone * scale;
-    // The desktop strip keeps its own distance in points, whatever the ring
+    // The dead zone follows the reach (the arc's near extent), not the
+    // derived radius — a flat wide arc has a huge radius but its middle icon
+    // sits at the reach, and the zone must stay well inside that.
+    self.deadZone = kWheelDeadZone * (reach / kWheelReferenceRadius);
+    // The desktop strip keeps its own distance in points, whatever the shape
     // does, so the number in the settings is the number on the screen.
     self.homeGap = self.homeGap > 0 ? fmax(12, fmin(140, self.homeGap)) : kWheelHomeGap;
-    // v1.3: the belly scale, defaulted and clamped to the slider's range.
-    self.belly = self.bellyScale > 0 ? fmax(.4, fmin(1.6, self.bellyScale)) : 1.0;
     self.facingLeft = self.center.x > width * .5;
     self.baseAngle = self.facingLeft ? M_PI : 0;
     // Shrink the arc when the bead sits near the top or bottom edge, so no
-    // icon ends up outside the screen. The first limit is the original feel;
-    // the second is the geometric one that matters once the ring grows.
-    // v1.3: the arc opens as far as the spread setting asks (0 = the built-in
-    // ~76°); the edge shrink still applies on top of it.
-    CGFloat spread = self.spreadHalfAngle > 0 ? self.spreadHalfAngle : kWheelArcHalfAngle;
+    // icon ends up outside the screen. The radius stays fixed, so only the
+    // ends pull in — reach and bulge keep their meaning.
     CGFloat headroom = MIN(self.center.y, height - self.center.y);
     CGFloat available = headroom > 1 ? (headroom - 46) / MAX(headroom, 1) : 1;
-    CGFloat half = spread;
-    if(headroom < 240) half = MAX(.55, spread * MAX(.55, available));
-    CGFloat reach = headroom - self.iconSize * .5 - 6;
-    if(reach < self.radius) half = MIN(half, asin(MAX(0, reach) / MAX(self.radius, 1)));
+    if(headroom < 240) half = MAX(.55, half * MAX(.55, available));
+    CGFloat reachLimit = headroom - self.iconSize * .5 - 6;
+    if(reachLimit < self.radius) half = MIN(half, (CGFloat)asin((double)MAX(0, reachLimit) / MAX(self.radius, 1)));
     self.halfAngle = MAX(.55, half);
     // One entry may be pinned to the bottom of the ring instead of taking a
     // place on the arc; it then does not count toward the arc spacing.
@@ -132,12 +148,23 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
         if([self.items[(NSUInteger)i][@"dock"] boolValue]) self.dockIndex = i;
         else self.arcCount++;
     }
-    // No two icons ever touch: however big the size asks for, it is cut to
-    // what the arc can hold with a minimum of air between neighbours.
+    // No two icons ever touch: the real distance between neighbouring icons
+    // on the ellipse is sampled (the tightest pair decides), which replaces
+    // the old circular-arc formula — that one is only right for the circle.
     self.iconSizeCapped = NO;
     if(self.arcCount >= 2) {
-        CGFloat pitch = (2 * self.halfAngle * self.radius) / (CGFloat)(self.arcCount - 1);
-        CGFloat fits = pitch - kWheelMinIconAir;
+        CGFloat a = self.belly * self.radius;
+        CGFloat minPitch = CGFLOAT_MAX;
+        for(NSInteger i = 0; i + 1 < self.arcCount; i++) {
+            CGFloat t0 = (CGFloat)i / (CGFloat)(self.arcCount - 1);
+            CGFloat t1 = (CGFloat)(i + 1) / (CGFloat)(self.arcCount - 1);
+            CGFloat p0 = -self.halfAngle + t0 * (self.halfAngle * 2);
+            CGFloat p1 = -self.halfAngle + t1 * (self.halfAngle * 2);
+            CGFloat pitch = (CGFloat)hypot((double)(a * cos(p1) - a * cos(p0)),
+                                           (double)(self.radius * sin(p1) - self.radius * sin(p0)));
+            if(pitch < minPitch) minPitch = pitch;
+        }
+        CGFloat fits = minPitch - kWheelMinIconAir;
         if(self.iconSize > fits + .5) {
             self.iconSizeCapped = YES;
             self.iconSize = MAX(20, fits);
@@ -145,9 +172,10 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     }
 }
 
-- (void)setRadiusLive:(CGFloat)radius {
-    self.requestedRadius = radius;
-    [self relayoutLive];
+- (void)setShapeReach:(CGFloat)reach span:(CGFloat)span bulge:(CGFloat)bulge {
+    self.shapeReach = reach;
+    self.shapeSpan = span;
+    self.shapeBulge = bulge;
 }
 
 - (void)setIconSizeLive:(CGFloat)size {
@@ -157,7 +185,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 
 - (void)relayoutLive {
     if(!self.active || !self.view) return;
-    [self layoutInSize:self.view.bounds.size radius:self.requestedRadius];
+    [self layoutInSize:self.view.bounds.size];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.ringLayer.path = [self ringPath].CGPath;
@@ -183,17 +211,11 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [CATransaction commit];
 }
 
-// v1.3: the spread and belly sliders drive the same live relayout as the
-// radius one — the geometry is recomputed and every path and icon lands where
-// beginInView would have put it, so the thumb sees the arc open and the belly
-// fill in place.
-- (void)setSpreadLive:(CGFloat)radians {
-    self.spreadHalfAngle = radians;
-    [self relayoutLive];
-}
-
-- (void)setBellyLive:(CGFloat)scale {
-    self.bellyScale = scale;
+// v1.3: the shape sliders drive the same live relayout — the geometry is
+// recomputed and every path and icon lands where beginInView would have put
+// it, so the thumb sees the arc stretch, open and fill in place.
+- (void)setShapeLiveReach:(CGFloat)reach span:(CGFloat)span bulge:(CGFloat)bulge {
+    [self setShapeReach:reach span:span bulge:bulge];
     [self relayoutLive];
 }
 
@@ -334,22 +356,23 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     return -1;
 }
 
-// Few apps sit around the middle of the arc instead of being spread across the
-// whole half circle; many apps still use the full arc.
+// v1.3: the icons themselves stretch across the full spread setting — the
+// slider owns the icon arc directly, not just the guide lines. The old
+// "few apps cluster in the middle" rule is gone; a small spread with many
+// icons instead cuts the icon size through the pitch check in layoutInSize.
 - (CGFloat)angleForOrdinal:(NSInteger)ordinal count:(NSInteger)count {
     if(count <= 1) return self.baseAngle;
-    CGFloat step = (self.iconSize + self.iconGap) / MAX(self.radius, 1);
-    CGFloat span = step * (CGFloat)(count - 1);
-    CGFloat half = MIN(self.halfAngle, span * .5);
+    CGFloat half = self.halfAngle;
     CGFloat t = (CGFloat)ordinal / (CGFloat)(count - 1);
     return self.baseAngle - half + t * (half * 2);
 }
 
 - (CGPoint)iconCenterAtIndex:(NSInteger)index {
     if(index == self.dockIndex) {
-        // Pinned straight below the bead: always reachable, never off screen.
+        // Pinned straight below the bead at the shape's near extent: always
+        // reachable, never off screen.
         CGFloat h = self.view ? self.view.bounds.size.height : 0;
-        CGFloat y = self.center.y + self.radius;
+        CGFloat y = self.center.y + self.shapeReach;
         if(h > 0) y = MIN(y, h - self.iconSize * .5 - 6);
         return CGPointMake(self.center.x, y);
     }
@@ -426,11 +449,9 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
             CGFloat relative = atan2(dy, dx) - self.baseAngle;
             while(relative > M_PI) relative -= 2 * M_PI;
             while(relative < -M_PI) relative += 2 * M_PI;
-            // Same arc the icons were laid out on, so a finger on an icon always
-            // picks that icon.
-            CGFloat step = (self.iconSize + self.iconGap) / MAX(self.radius, 1);
-            CGFloat span = step * (CGFloat)(self.arcCount - 1);
-            CGFloat half = MIN(self.halfAngle, span * .5);
+            // Same arc the icons were laid out on — the full spread setting,
+            // no clustering — so a finger on an icon always picks that icon.
+            CGFloat half = self.halfAngle;
             CGFloat t = self.arcCount <= 1 ? .5 : (relative + half) / (half * 2);
             t = MIN(MAX(t, 0), 1);
             NSInteger ordinal = (NSInteger)llround(t * (CGFloat)(self.arcCount - 1));
