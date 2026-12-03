@@ -64,8 +64,10 @@ static const CGFloat kEdgeHandleArcDepth = 20.0;    // 向屏内鼓的深度（�
     return path;
 }
 
-// 半圆的视觉层：投影（shadowPath 跟着形走，朝屏内）+ 玻璃模糊 + 主题强调色
-// 渲染 + 弧面白描边。主题色玻璃：跟随设置里的主题色变，和微珠的素色玻璃区分。
+// 半圆的视觉层：投影（shadowPath 跟着形走，朝屏内）+ 主题色填充 + 上亮下暗的
+// 明暗渐变 + 弧面白描边。
+// v1.3.1 修正：这里不用模糊玻璃——UIVisualEffectView 被形状蒙版裁剪时合成会坏
+// （真机上渲染成一团黑，就是这个把手曾显示的“黑乎乎”）。普通图层配蒙版永远稳。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
     UIBezierPath *path=[self edgeHandlePathInView:hit left:left];
     // 投影垫底：透明度 0.01 才投得出来，shadowPath 用半圆路径，影子朝屏内。
@@ -79,26 +81,31 @@ static const CGFloat kEdgeHandleArcDepth = 20.0;    // 向屏内鼓的深度（�
     shadow.layer.shadowOffset=CGSizeMake(left?3:-3,4);
     shadow.userInteractionEnabled=NO;
     [hit addSubview:shadow];
-    // 玻璃底罩半圆蒙版；主题强调色半透明渲染叠上面，白描边只勾得出弧面
-    // （平边贴墙在屏幕外）。
-    UIView *glass=[self glass:hit.bounds radius:0 strong:NO];
-    glass.tag=9401;
-    glass.userInteractionEnabled=NO;
-    CAShapeLayer *mask=[CAShapeLayer layer];
-    mask.path=path.CGPath;
-    glass.layer.mask=mask;
-    [hit addSubview:glass];
-    CAShapeLayer *tint=[CAShapeLayer layer];
-    tint.path=path.CGPath;
-    tint.fillColor=[FMAccent() colorWithAlphaComponent:.32].CGColor;
-    tint.strokeColor=UIColor.clearColor.CGColor;
-    [glass.layer addSublayer:tint];
+    // 主题色主体。
+    CAShapeLayer *body=[CAShapeLayer layer];
+    body.frame=hit.bounds;
+    body.path=path.CGPath;
+    body.fillColor=[FMAccent() colorWithAlphaComponent:.92].CGColor;
+    body.strokeColor=UIColor.clearColor.CGColor;
+    [hit.layer addSublayer:body];
+    // 上亮下暗的明暗渐变，一点点立体感。
+    CAGradientLayer *shade=[CAGradientLayer layer];
+    shade.frame=hit.bounds;
+    shade.colors=@[(__bridge id)[UIColor colorWithWhite:1 alpha:.16].CGColor,
+                   (__bridge id)[UIColor colorWithWhite:0 alpha:.12].CGColor];
+    CAShapeLayer *shadeMask=[CAShapeLayer layer];
+    shadeMask.frame=hit.bounds;
+    shadeMask.path=path.CGPath;
+    shade.mask=shadeMask;
+    [hit.layer addSublayer:shade];
+    // 弧面白描边（平边贴墙在屏幕外）。
     CAShapeLayer *rim=[CAShapeLayer layer];
+    rim.frame=hit.bounds;
     rim.path=path.CGPath;
     rim.fillColor=UIColor.clearColor.CGColor;
-    rim.strokeColor=[UIColor colorWithWhite:1 alpha:.6].CGColor;
+    rim.strokeColor=[UIColor colorWithWhite:1 alpha:.65].CGColor;
     rim.lineWidth=1;
-    [glass.layer addSublayer:rim];
+    [hit.layer addSublayer:rim];
 }
 
 // 胶囊贴哪条边就把可视部分换到热区的哪一侧（拖动跨中线时跟着翻）。
