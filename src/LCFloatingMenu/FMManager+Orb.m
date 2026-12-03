@@ -290,6 +290,12 @@
 }
 
 - (void)drawOrb {
+    // v1.3.1: 切换手势选了侧滑轮盘时微珠不存在——把手顶班，直连的调用点
+    // （挪位收尾、面板关闭等）也就不必各自判模式。
+    if([self switchGestureIndex]==2) {
+        [self drawEdgeHandle];
+        return;
+    }
     if(_isPanning || _morphActive) return;
     [self cancelOrbFade];
     for(UIView *sub in [self.overlayView.subviews copy]) {

@@ -161,8 +161,15 @@
         [self removePanel];
         [self.orb removeFromSuperview];self.orb=nil;
         [self removeEdgeHotspot];
+        [self teardownEdgeHandle];
         return;
     }
+    // v1.3.1: 切换手势三选一——侧滑轮盘模式微珠退场，屏幕上只有边缘把手。
+    if([self switchGestureIndex]==2) {
+        [self drawEdgeHandle];
+        return;
+    }
+    [self teardownEdgeHandle];
     // Parked: the bead is off screen on purpose (landscape, or the manual
     // switch). A transparent strip on the edge brings it back on one tap.
     BOOL landscape=CGRectGetWidth(self.window.bounds)>CGRectGetHeight(self.window.bounds);

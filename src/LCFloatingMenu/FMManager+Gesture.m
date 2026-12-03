@@ -139,7 +139,7 @@
         // A drag cancelled mid-move never saved its position: put the bead back on
         // its docked edge now, instead of leaving it floating until the next redraw.
         if(_panIsRepositioning) { _panIsRepositioning=NO; [self drawOrb]; }
-        if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; }
+        [self cancelWheel];
         [self scheduleOrbFade];
         return;
     }
@@ -179,7 +179,7 @@
         _panIsInwardPull=NO;
         _panIsEdgeSwipe=NO;
         _panPending=NO;
-        if(_wheelActive) { [[LCOrbitWheel sharedWheel] cancel]; _wheelActive=NO; _wheelItems=nil; }
+        [self cancelWheel];
         // The direction is decided by the first real movement: up/down moves the
         // bead, sideways opens the wheel. The press timer stays valid until that
         // decision, so trembling on the bead is still a hold.
@@ -224,28 +224,10 @@
             }
         }
         if(_panIsEdgeSwipe) {
-            // A swipe does not move the bead; distances are judged on release.
-            // Pulling inward grows a half ring of app icons out of the bead and
-            // the finger never leaves the screen. The ring radius comes from the
-            // settings; icons, spacing and the desktop strip follow it.
-            // 1.1.1: with "向内滑直接回桌面" on, no ring is built at all; the
-            // release below goes home straight away.
-            if(!_wheelActive && horizontalDist >= 14 && !BoolPref(@"wheelDirectHome",NO)) {
-                _wheelItems = [self wheelItems];
-                if(_wheelItems.count > 0) {
-                    _wheelActive = YES;
-                    LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
-                    wheel.previewMode=NO;
-                    [self applyWheelSettingsTo:wheel];
-                    [wheel beginInView:self.overlayView
-                                center:self.orb.center
-                                 items:_wheelItems];
-                }
-            }
-            if(_wheelActive) {
-                [[LCOrbitWheel sharedWheel] updatePoint:p];
-                return;
-            }
+            // v1.3: the bead no longer opens the wheel — the wheel belongs to
+            // the edge handle (切换手势 = 侧滑轮盘). A sideways swipe on the
+            // bead is simply nothing: it must not fall through to the
+            // reposition or home thresholds below.
             return;
         }
         
@@ -359,38 +341,9 @@
         CGFloat finalTotalDist = hypot(p.x - _panStartPoint.x, p.y - _panStartPoint.y);
         
         if(_panIsEdgeSwipe) {
+            // v1.3: the wheel is not the bead's any more — a sideways swipe
+            // ends as quietly as it lived.
             _panIsEdgeSwipe=NO;
-            if(_wheelActive) {
-                _wheelActive=NO;
-                LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
-                NSInteger tier=wheel.tier;
-                NSInteger index=wheel.hoverIndex;
-                [wheel cancel];
-                NSArray *items=_wheelItems;
-                _wheelItems=nil;
-                if(tier>=1) {
-                    // Pushed past the ring: the desktop strip.
-                    FMLog(@"edge-swipe",@"wheel-home");
-                    [self goHomeSwipe];
-                } else if(index>=0 && index<(NSInteger)items.count) {
-                    [self activateWheelTask:items[(NSUInteger)index][@"payload"]];
-                } else {
-                    // Released inside the dead zone: nothing was chosen.
-                    [self scheduleOrbFade];
-                }
-                return;
-            }
-            // The wheel never opened (no items, the feature is off, or the user chose
-            // to go home straight away): a sideways swipe belongs to the wheel only and
-            // must not fall through to the old home/background distance thresholds.
-            // Direct home needs the same 14 points inward the ring needed, so a
-            // sideways wobble that never reached it still only buzzes.
-            if(BoolPref(@"wheelDirectHome",NO) && tapDX>=14) {
-                FMLog(@"edge-swipe",@"direct-home");
-                [self goHomeSwipe];
-                return;
-            }
-            FMHaptic(UIImpactFeedbackStyleLight,.4);
             [self scheduleOrbFade];
             return;
         }

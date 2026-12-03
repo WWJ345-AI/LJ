@@ -140,6 +140,11 @@
 - (void)settingIconSizeRow:(UIStackView *)s;
 - (NSString *)wheelIconSizeText:(CGFloat)value;
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel;
+// v1.3.1: the wheel's life cycle, shared by any driver (the edge handle today).
+- (BOOL)beginWheelAtAnchor:(CGPoint)anchor;
+- (void)updateWheelPoint:(CGPoint)point;
+- (void)endWheelAndActivate;
+- (void)cancelWheel;
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag;
 - (void)hapticSliderReleased:(UISlider *)slider;
 - (void)attachWheelPreviewToSlider:(UISlider *)slider;
@@ -192,6 +197,14 @@
     CFTimeInterval _holdDownAt, _holdBuzzAt;
     BOOL _wheelActive;
     NSArray *_wheelItems;
+    // v1.3.1: the edge handle (切换手势 = 侧滑轮盘). Intent: 0 idle, 1 pulling
+    // the wheel out, 2 dragging the handle along the edge. BuiltSize lets draw
+    // skip rebuilds; pulledInward serves the direct-home release.
+    UIView *_edgeHandleHandle;
+    CGSize _edgeHandleBuiltSize;
+    NSInteger _edgeHandleIntent;
+    CGPoint _edgeHandleStartCenter;
+    CGFloat _edgeHandlePulledInward;
     // The live wheel on the settings page: how many slider thumbs are down and
     // which hide request is the current one, so an old request cannot dismiss
     // a preview a newer touch has just brought back.
@@ -386,6 +399,21 @@
 - (void)settingBulgeRow:(UIStackView *)s;
 - (NSString *)wheelBulgeText:(CGFloat)value;
 - (NSDictionary *)wheelShapeValues;
+// v1.3.1: 切换手势三选一（0 系统 LC / 1 微珠 / 2 侧滑轮盘），替换旧「多任务切换模式」。
+- (NSInteger)switchGestureIndex;
+- (void)switchGestureRow:(UIStackView *)s;
+- (void)switchGestureChanged:(UISegmentedControl *)segment;
+// v1.3.1: 侧滑轮盘的边缘把手（绘制/定位/手势），见 FMManager+EdgeHandle.m。
+- (void)drawEdgeHandle;
+- (void)teardownEdgeHandle;
+- (BOOL)edgeHandleLeft;
+- (CGFloat)edgeHandleAnchor;
+- (CGFloat)edgeHandleUsableHeight;
+- (CGFloat)edgeHandleAnchorForY:(CGFloat)y;
+- (CGPoint)edgeHandleCenter;
+- (void)edgeHandleApplySide:(BOOL)left;
+- (void)edgeHandlePan:(UIPanGestureRecognizer *)g;
+- (void)edgeHandleHold:(UILongPressGestureRecognizer *)g;
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag;
 - (void)settingSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(float)min max:(float)max def:(float)def tag:(NSInteger)tag;
 - (void)settingValueSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format;

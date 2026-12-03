@@ -173,29 +173,11 @@
         [self diyPage:s];
     } else if([category isEqualToString:@"behavior"]) {
         {
-            [self section:@"多任务" sub:@"开启后切换 App 会保留其他任务；子任务不需要单独启用微珠。" in:s];
+            [self section:@"多任务" sub:@"开启后切换 App 会保留其他任务；子任务不需要单独启用微珠。切换入口在下面「切换手势」里选。" in:s];
             [self settingSwitch:s title:@"开启多任务" key:@"fullscreenMultitask" defaultValue:NO tag:19];
-            [self section:@"多任务切换模式" sub:@"iPhone 和 iPad 都可选用阶梯卡片或 iPad 布局。iPad 布局在支持多窗口时交给系统，单窗口宿主中以 LC 网格呈现。" in:s];
-            UISegmentedControl *mode=[[UISegmentedControl alloc] initWithItems:@[@"系统（LC）",@"微珠",@"自适应"]];
-            mode.selectedSegmentIndex=[LCOrbitMultitask usesAdaptiveSwitcher]?2:([LCOrbitMultitask usesSystemMenu]?0:1);
-            mode.enabled=FMHostUI() && [LCOrbitMultitask isEnabled];
-            mode.accessibilityLabel=@"多任务切换菜单";
-            [mode addTarget:self action:@selector(multitaskModeChanged:) forControlEvents:UIControlEventValueChanged];
-            [self addRow:mode height:38 to:s];
-            if([LCOrbitMultitask usesAdaptiveSwitcher]) {
-                UISegmentedControl *presentation=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
-                presentation.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];
-                presentation.accessibilityLabel=@"自适应任务切换呈现方式";
-                [presentation addTarget:self action:@selector(multitaskPresentationChanged:) forControlEvents:UIControlEventValueChanged];
-                [self addRow:presentation height:38 to:s];
-                if(![LCOrbitMultitask usesNativeTaskWindows]) {
-                    [self spacer:s size:10];
-                    [self settingSwitch:s title:@"仅当前任务显示实时画面" key:@"adaptiveActivePreviewOnly" defaultValue:NO tag:27];
-                    [self spacer:s size:10];
-                    [self section:@"自适应 Dock 位置" sub:@"向右移动滑块可将 Dock 上移，0 为最贴近底部安全区；重新打开切换界面后生效。" in:s];
-                    [self settingSlider:s title:@"距底部距离" key:@"adaptiveDockBottomGap" min:0 max:80 def:4 tag:112];
-                }
-            }
+            // v1.3.1: 「多任务切换模式」（系统/微珠/自适应）分节删掉了——切换入口归
+            // 「切换手势」三选一（自适应一并退役），iPhone/iPad 显示形式跟着轮盘走、
+            // 只在多任务开着且手势=侧滑轮盘时出现。
             [self spacer:s size:14];
             if(!FMHostUI()) [self note:@"多任务需要运行在 LiveContainer 本体：在 LiveContainer 设置里连点版本号 5 次进入开发者模式，开启「Load Tweaks to LiveContainer Itself」。" in:s];
         }
@@ -327,22 +309,48 @@
 }
 // Gesture rows shared by the settings sheet and the navigation category, so
 // the two pages can never drift apart again.
+// v1.3.1: the section is headed by 切换手势 (three-way, exclusive); what
+// follows depends on the choice — nothing for 系统（LC）, the bead's legend
+// for 微珠, the full wheel block (with the presentation row when multitask is
+// on) for 侧滑轮盘.
 - (void)gestureSettingsInStack:(UIStackView *)s {
-    [self section:@"手势" sub:@"全部手势就这四种；下面先定向内滑出不出转盘，再调转盘的应用数、大小、图标、黄弧。" in:s];
+    [self section:@"切换手势" sub:@"三种互斥，选谁负责切换 App。多任务开关管不管保留任务，跟这里无关，随时可换。" in:s];
+    [self switchGestureRow:s];
+    NSInteger gesture=[self switchGestureIndex];
+    if(gesture==0) {
+        [self note:@"多任务开着时微珠不出现，用 LC 自带的后台切换；多任务关着时微珠照常当启动器用。本模式没有子设置。" in:s];
+        return;
+    }
+    if(gesture==1) {
+        [self section:@"微珠手势" sub:@"原版悬浮珠的全部手势。" in:s];
+        NSArray *legend=@[
+            @[@"hand.tap",@"轻点",@"进后台"],
+            @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
+            @[@"hand.point.up.left",@"按住不动",@"震一下，松手开设置"]];
+        NSMutableArray *legendRows=[NSMutableArray array];
+        for(NSArray *item in legend)
+            [legendRows addObject:[self gestureLegendRow:item[0] title:item[1] detail:item[2]]];
+        UIView *legendCard=FMCreateGroupedCard(legendRows,16);
+        if(legendCard) [s addArrangedSubview:legendCard];
+        [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
+                             format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
+        return;
+    }
+    // 侧滑轮盘：屏幕边上的胶囊把手，转盘从把手位置长出来。
+    [self section:@"把手手势" sub:@"把手可沿边拖动换位置（高度和左右边记住）。" in:s];
     NSArray *legend=@[
-        @[@"hand.tap",@"轻点",@"进后台"],
-        @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
-        @[@"hand.point.up.left",@"按住不动",@"震一下，松手开设置"],
-        @[@"arrow.left",@"向内滑",@"出转盘，越过黄弧回桌面"]];
+        @[@"arrow.right",@"按住往里拉",@"出转盘，图标铺满整条弧"],
+        @[@"hand.point.up.left",@"沿弧滑",@"压着的图标放大，换一个震一下"],
+        @[@"hand.tap",@"松手",@"压着图标就打开；没压着就收回"],
+        @[@"arrow.left",@"推过黄弧",@"松手回桌面，不震不闪"],
+        @[@"arrow.up.arrow.down",@"沿边拖",@"挪把手位置，松手吸边"],
+        @[@"gearshape",@"长按",@"进设置"]];
     NSMutableArray *legendRows=[NSMutableArray array];
     for(NSArray *item in legend)
         [legendRows addObject:[self gestureLegendRow:item[0] title:item[1] detail:item[2]]];
     UIView *legendCard=FMCreateGroupedCard(legendRows,16);
     if(legendCard) [s addArrangedSubview:legendCard];
-
-    // 1.1.1: on = an inward swipe builds no ring and goes home on release.
-    // Off = the 1.1.0 behaviour, unchanged.
-    [self settingSwitch:s title:@"向内滑直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
+    [self settingSwitch:s title:@"向内拉直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
     // 1.1.5: how long the bead must be held before the buzz, and before a release
     // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
     // so nothing changes until the thumb moves.
@@ -357,6 +365,18 @@
     [self settingBulgeRow:s];
     [self settingIconSizeRow:s];
     [self settingArcGapRow:s];
+    // v1.3.1: the presentation row only exists where it means something —
+    // multitask on (tasks to present) and the wheel as the gesture. The
+    // multitask switch rebuilds this page, so the row follows it live.
+    if(FMHostUI() && [LCOrbitMultitask isEnabled]) {
+        [self spacer:s size:10];
+        [self section:@"显示形式" sub:@"多任务开着时任务窗口的呈现：iPhone 阶梯卡片，或 iPad 布局（支持多窗口时交给系统，单窗口宿主以 LC 网格呈现）。" in:s];
+        UISegmentedControl *presentation=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
+        presentation.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];
+        presentation.accessibilityLabel=@"任务呈现方式";
+        [presentation addTarget:self action:@selector(multitaskPresentationChanged:) forControlEvents:UIControlEventValueChanged];
+        [self addRow:presentation height:38 to:s];
+    }
 }
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag {
     UIView *row=[self switchRowWithTitle:title key:key defaultValue:def tag:tag];
@@ -867,17 +887,60 @@
     [self settingSwitch:s title:@"当前 App 切换前确认" key:AppPref() defaultValue:BoolPref(@"confirm",YES) tag:4];
 
 }
-- (void)multitaskModeChanged:(UISegmentedControl *)control {
-    NSError *error=nil;
-    BOOL saved=control.selectedSegmentIndex==2?[LCOrbitMultitask setUseAdaptiveSwitcher:YES error:&error]:
-        [LCOrbitMultitask setUseSystemMenu:control.selectedSegmentIndex==0 error:&error];
-    if(!saved) {
-        control.selectedSegmentIndex=[LCOrbitMultitask usesAdaptiveSwitcher]?2:([LCOrbitMultitask usesSystemMenu]?0:1);
-        [self showMessage:@"无法切换多任务菜单" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
-    } else {
-        FMLog(@"multitask-mode",control.selectedSegmentIndex==2?@"adaptive":(control.selectedSegmentIndex==1?@"bead-fullscreen":@"lc-system"));
-        [self refreshUI];
+// v1.3.1: 「切换手势」三选一停在哪儿：0 系统（LC）、1 微珠、2 侧滑轮盘。
+// 键 switchGesture 是模块自己的共享偏好，游客里也能读；没存过时从老的
+// 「多任务切换模式」一次性迁过来（系统→系统（LC），微珠/自适应→微珠），
+// 顺手把 LC 侧的自适应关掉，之后就只认新键。
+- (NSInteger)switchGestureIndex {
+    id saved=[HostDefaults() objectForKey:Pref(@"switchGesture")];
+    if([saved isKindOfClass:NSNumber.class]) {
+        NSInteger index=[saved integerValue];
+        return (index>=0 && index<=2)?index:1;
     }
+    NSInteger index=[LCOrbitMultitask usesSystemMenu]?0:1;
+    SetPref(@"switchGesture",@(index));
+    if(FMHostUI() && [LCOrbitMultitask usesAdaptiveSwitcher])
+        [LCOrbitMultitask setUseAdaptiveSwitcher:NO error:NULL];
+    return index;
+}
+- (void)switchGestureRow:(UIStackView *)s {
+    UISegmentedControl *segment=[[UISegmentedControl alloc] initWithItems:@[@"系统（LC）",@"微珠",@"侧滑轮盘"]];
+    segment.selectedSegmentIndex=[self switchGestureIndex];
+    // 「系统（LC）」要写 LC 本体的多任务菜单，只有 LC 主界面能选；游客里灰掉。
+    [segment setEnabled:FMHostUI() forSegmentAtIndex:0];
+    segment.accessibilityLabel=@"切换手势：系统 LC、微珠或侧滑轮盘";
+    [segment addTarget:self action:@selector(switchGestureChanged:) forControlEvents:UIControlEventValueChanged];
+    [self addRow:segment height:38 to:s];
+}
+// 分段拨到哪：
+//   0 系统（LC）→ 微珠/把手退场；LC 多任务菜单 = 系统（多任务开着时微珠不出现）
+//   1 微珠      → 原版微珠（向内滑出转盘已删）；LC 多任务菜单 = 微珠
+//   2 侧滑轮盘  → 微珠退场，屏幕上只有边缘把手；LC 多任务菜单也必须是微珠，
+//                 否则多任务一开 LC 就把悬浮层整个藏掉，把手跟着没了。
+- (void)switchGestureChanged:(UISegmentedControl *)segment {
+    NSInteger choice=segment.selectedSegmentIndex;
+    if(choice<0 || choice>2) return;
+    if(choice==1 || choice==2) {
+        // 先把多任务菜单从「系统」切走（它会让悬浮层消失），微珠/把手才能活。
+        NSError *error=nil;
+        if(FMHostUI() && [LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:NO error:&error]) {
+            segment.selectedSegmentIndex=[self switchGestureIndex];
+            [self showMessage:@"无法切换手势" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
+            return;
+        }
+    } else {
+        NSError *error=nil;
+        if(FMHostUI() && ![LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:YES error:&error]) {
+            // 没切成系统菜单：分段如实弹回。
+            segment.selectedSegmentIndex=[self switchGestureIndex];
+            [self showMessage:@"无法切到系统（LC）" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
+            return;
+        }
+    }
+    SetPref(@"switchGesture",@(choice));
+    FMLog(@"switch-gesture",[NSString stringWithFormat:@"gesture=%@",choice==2?@"edge-wheel":(choice==0?@"lc-system":@"bead")]);
+    // 页面按新手势重建（图例、滑杆整组换），微珠/把手在设置页关掉时由 draw 换。
+    [self refreshUI];
 }
 - (void)multitaskPresentationChanged:(UISegmentedControl *)control {
     NSError *error=nil;NSInteger presentation=control.selectedSegmentIndex==1?1:0;

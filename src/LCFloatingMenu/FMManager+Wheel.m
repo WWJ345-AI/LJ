@@ -327,5 +327,56 @@
     if(wheel.isActive && wheel.previewMode) [wheel cancel];
 }
 
+// ---------------------------------------------------------------------------
+// v1.3: the wheel's life cycle, shared by whoever drives it. The bead no
+// longer opens the wheel — the edge handle does (FMManager+EdgeHandle.m) —
+// but the items, the settings application and the release handling are the
+// same for any driver.
+
+// Builds the wheel around an anchor (the edge handle's centre). NO when there
+// is nothing to show (empty inventory); the caller then just does nothing.
+- (BOOL)beginWheelAtAnchor:(CGPoint)anchor {
+    if(_wheelActive) return YES;
+    NSArray *items=[self wheelItems];
+    if(items.count==0) return NO;
+    _wheelItems=items;
+    _wheelActive=YES;
+    LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
+    wheel.previewMode=NO;
+    [self applyWheelSettingsTo:wheel];
+    [wheel beginInView:self.overlayView
+                center:anchor
+                 items:items];
+    return YES;
+}
+- (void)updateWheelPoint:(CGPoint)point {
+    [[LCOrbitWheel sharedWheel] updatePoint:point];
+}
+// Reads what the finger landed on, tears the wheel down, then acts: past the
+// yellow strip = desktop, on an icon = that task, inside the dead zone = nothing.
+- (void)endWheelAndActivate {
+    if(!_wheelActive) return;
+    _wheelActive=NO;
+    LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
+    NSInteger tier=wheel.tier;
+    NSInteger index=wheel.hoverIndex;
+    [wheel cancel];
+    NSArray *items=_wheelItems;
+    _wheelItems=nil;
+    if(tier>=1) {
+        FMLog(@"edge-wheel",@"wheel-home");
+        [self goHomeSwipe];
+    } else if(index>=0 && index<(NSInteger)items.count) {
+        [self activateWheelTask:items[(NSUInteger)index][@"payload"]];
+    }
+}
+- (void)cancelWheel {
+    if(_wheelActive) {
+        [[LCOrbitWheel sharedWheel] cancel];
+        _wheelActive=NO;
+        _wheelItems=nil;
+    }
+}
+
 @end
 
