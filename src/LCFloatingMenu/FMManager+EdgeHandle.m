@@ -45,8 +45,9 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
 // 把手的可视层：就是微珠的样子——同一套画法（边缘光、玻璃、缺口轮廓、胶囊渐变、
 // 主题色投影、描边）。尺寸和透明度是把手自己的设置（凸出宽度/长度/透明度三根
 // 滑杆，默认长度 56 比微珠短）；圆角曲线等家族细节仍跟微珠的样式设置走。
-// FMApplySideNotch 按传入的玻璃框架取形（框架=轮廓框架，微珠同款、天然收紧），
-// 蒙版自带 frame——黑块/矩形那两个坑都不存在。
+// 注意不能直接用 FMApplySideNotch——它内部按微珠自己的设置取形，跟把手自己
+// 的尺寸对不上时蒙版会整个失效，玻璃渲染成一条白色矩形（首版的 bug）。这里
+// 照它的 collapsed 分支，用把手自己的规格生成轮廓，蒙版自带 frame。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
     // 把手自己的规格：凸出宽度/长度可调；软硬/圆角跟微珠设置。
     FMHandleMetrics m=FMHandleMetricsFor(Clamp(FloatPref(@"edgeHandleReach",22),14,34),
@@ -72,11 +73,28 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     [hit addSubview:body];
     // 边缘光垫底（微珠同款）。
     FMAddOrbBackdrop(body,left);
-    // 玻璃 + 缺口轮廓 + 描边（FMApplySideNotch 的 collapsed 分支，和微珠同参）。
+    // 缺口轮廓：基础路径贴右墙（参数 left=0/top=0，框架=自身尺寸），贴左墙时水平镜像。
+    UIBezierPath *outline=FMNotchFamilyPath(FMHandleNotchParams(m,1,0,0));
+    if(left) [outline applyTransform:CGAffineTransformMake(-1,0,0,1,size.width,0)];
+    // 玻璃 + 轮廓蒙版 + 描边（FMApplySideNotch 的 collapsed 分支，按把手规格重走）。
     UIView *glass=[self glass:body.bounds radius:body.bounds.size.width*.5 strong:NO];
     glass.tag=9402;
     glass.userInteractionEnabled=NO;
-    FMApplySideNotch(glass,body.layer,left,YES,YES);
+    CAShapeLayer *clip=[CAShapeLayer layer];
+    clip.frame=body.bounds;
+    clip.path=outline.CGPath;
+    glass.layer.cornerRadius=0;
+    glass.layer.borderWidth=0;
+    glass.layer.mask=clip;
+    body.layer.shadowPath=outline.CGPath;
+    CAShapeLayer *rim=[CAShapeLayer layer];
+    rim.frame=body.bounds;
+    rim.path=outline.CGPath;
+    rim.fillColor=UIColor.clearColor.CGColor;
+    rim.strokeColor=[(FMMenuDark()?UIColor.blackColor:UIColor.whiteColor) colorWithAlphaComponent:
+                     (FMMenuDark()?.42:.32)].CGColor;
+    rim.lineWidth=.7;
+    [glass.layer addSublayer:rim];
     // 表面高光 + 胶囊主体：微珠同款结构，浓度 = 微珠 × 透明度滑杆（默认 50%）。
     CAGradientLayer *surface=[CAGradientLayer layer];
     surface.frame=glass.bounds;
