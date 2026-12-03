@@ -9,11 +9,12 @@
 // 60 点、沿边 120 点都算按到），面积约为小弧的 2.3 倍；按下轻放大给反馈。
 #import "FMInternal.h"
 
-// 热区（含透明抓取边距）与可视胶囊的尺寸，点。
+// 热区（含透明抓取边距，不变——只换可视层）与可视半圆的尺寸，点。
+// v1.3.1: 竖胶囊和微珠撞脸，改成贴边半圆（扁一点点的半椭圆，弧面朝屏内）。
 static const CGFloat kEdgeHandleHitWidth = 60.0;
 static const CGFloat kEdgeHandleHitHeight = 120.0;
-static const CGFloat kEdgeHandleCapWidth = 26.0;
-static const CGFloat kEdgeHandleCapHeight = 76.0;
+static const CGFloat kEdgeHandleArcHeight = 52.0;   // 沿边的高度（半圆直径）
+static const CGFloat kEdgeHandleArcDepth = 20.0;    // 向屏内鼓的深度（压扁后）
 
 @implementation FMManager (EdgeHandle)
 
@@ -43,14 +44,70 @@ static const CGFloat kEdgeHandleCapHeight = 76.0;
     return CGPointMake(x,y);
 }
 
+// 半圆路径（热区坐标系）：平边贴屏幕边（略压进 2 点，不留发丝缝），弧面朝
+// 屏内；右边把手是同一路径绕热区中线镜像。
+- (UIBezierPath *)edgeHandlePathInView:(UIView *)hit left:(BOOL)left {
+    CGFloat h=kEdgeHandleArcHeight, d=kEdgeHandleArcDepth;
+    // 以平边为 x=0 的真半圆，横向压扁到深度 d。
+    UIBezierPath *path=[UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0,0)];
+    [path addLineToPoint:CGPointMake(0,h)];
+    [path addArcWithCenter:CGPointMake(0,h*.5) radius:h*.5
+                startAngle:M_PI_2 endAngle:-M_PI_2 clockwise:NO];
+    [path closePath];
+    [path applyTransform:CGAffineTransformMake(d/(h*.5),0,0,1,0,0)];
+    CGAffineTransform place=CGAffineTransformMakeTranslation(-2,(hit.bounds.size.height-h)*.5);
+    if(!left)
+        place=CGAffineTransformConcat(CGAffineTransformMakeTranslation(hit.bounds.size.width,0),
+                    CGAffineTransformConcat(CGAffineTransformMakeScale(-1,1),place));
+    [path applyTransform:place];
+    return path;
+}
+
+// 半圆的视觉层：投影（shadowPath 跟着形走，朝屏内）+ 玻璃模糊 + 主题强调色
+// 渲染 + 弧面白描边。主题色玻璃：跟随设置里的主题色变，和微珠的素色玻璃区分。
+- (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
+    UIBezierPath *path=[self edgeHandlePathInView:hit left:left];
+    // 投影垫底：透明度 0.01 才投得出来，shadowPath 用半圆路径，影子朝屏内。
+    UIView *shadow=[[UIView alloc] initWithFrame:hit.bounds];
+    shadow.tag=9402;
+    shadow.backgroundColor=[UIColor colorWithWhite:0 alpha:.01];
+    shadow.layer.shadowPath=path.CGPath;
+    shadow.layer.shadowColor=UIColor.blackColor.CGColor;
+    shadow.layer.shadowOpacity=.28;
+    shadow.layer.shadowRadius=9;
+    shadow.layer.shadowOffset=CGSizeMake(left?3:-3,4);
+    shadow.userInteractionEnabled=NO;
+    [hit addSubview:shadow];
+    // 玻璃底罩半圆蒙版；主题强调色半透明渲染叠上面，白描边只勾得出弧面
+    // （平边贴墙在屏幕外）。
+    UIView *glass=[self glass:hit.bounds radius:0 strong:NO];
+    glass.tag=9401;
+    glass.userInteractionEnabled=NO;
+    CAShapeLayer *mask=[CAShapeLayer layer];
+    mask.path=path.CGPath;
+    glass.layer.mask=mask;
+    [hit addSubview:glass];
+    CAShapeLayer *tint=[CAShapeLayer layer];
+    tint.path=path.CGPath;
+    tint.fillColor=[FMAccent() colorWithAlphaComponent:.32].CGColor;
+    tint.strokeColor=UIColor.clearColor.CGColor;
+    [glass.layer addSublayer:tint];
+    CAShapeLayer *rim=[CAShapeLayer layer];
+    rim.path=path.CGPath;
+    rim.fillColor=UIColor.clearColor.CGColor;
+    rim.strokeColor=[UIColor colorWithWhite:1 alpha:.6].CGColor;
+    rim.lineWidth=1;
+    [glass.layer addSublayer:rim];
+}
+
 // 胶囊贴哪条边就把可视部分换到热区的哪一侧（拖动跨中线时跟着翻）。
 - (void)edgeHandleApplySide:(BOOL)left {
     UIView *hit=_edgeHandleHandle;
-    UIView *capsule=[hit viewWithTag:9401];
-    if(!capsule) return;
-    CGRect f=capsule.frame;
-    f.origin.x=left?-4:hit.bounds.size.width-kEdgeHandleCapWidth+4;
-    capsule.frame=f;
+    if(!hit) return;
+    // 半圆的平边永远贴边：换边就是拆掉视觉层按新边重建。
+    for(UIView *sub in [hit.subviews copy]) [sub removeFromSuperview];
+    [self edgeHandleBuildVisualInView:hit left:left];
 }
 
 // ---- 绘制。幂等：尺寸没变就什么都不动（draw 在转屏、关设置、多任务变动时都来一遍）。
@@ -80,36 +137,8 @@ static const CGFloat kEdgeHandleCapHeight = 76.0;
     hit.accessibilityHint=@"按住往里拉出转盘，沿弧滑选，松手打开；推过黄弧回桌面；沿边拖动挪位置，长按进设置";
     hit.accessibilityTraits=UIAccessibilityTraitButton;
 
-    // 投影垫底：胶囊是玻璃模糊，阴影自己单放一层（透明度 0.01 才投得出来）。
-    UIView *shadow=[[UIView alloc] initWithFrame:CGRectMake(left?-4:hit.bounds.size.width-kEdgeHandleCapWidth+4,
-                                                            (hit.bounds.size.height-kEdgeHandleCapHeight)*.5,
-                                                            kEdgeHandleCapWidth,kEdgeHandleCapHeight)];
-    shadow.tag=9402;
-    shadow.backgroundColor=[UIColor colorWithWhite:0 alpha:.01];
-    shadow.layer.cornerRadius=kEdgeHandleCapWidth*.5;
-    shadow.layer.shadowColor=UIColor.blackColor.CGColor;
-    shadow.layer.shadowOpacity=.28;
-    shadow.layer.shadowRadius=9;
-    shadow.layer.shadowOffset=CGSizeMake(0,4);
-    [hit addSubview:shadow];
-
-    // 玻璃胶囊（和微珠同一套模糊观感，自动适应深浅壁纸）+ 白描边 + 中间抓手段。
-    UIView *capsule=[self glass:CGRectMake(shadow.frame.origin.x,shadow.frame.origin.y,kEdgeHandleCapWidth,kEdgeHandleCapHeight)
-                          radius:kEdgeHandleCapWidth*.5 strong:NO];
-    capsule.tag=9401;
-    capsule.userInteractionEnabled=NO;
-    CAShapeLayer *rim=[CAShapeLayer layer];
-    rim.path=[UIBezierPath bezierPathWithRoundedRect:CGRectInset(capsule.bounds,.4,.4)
-                                         cornerRadius:kEdgeHandleCapWidth*.5-.4].CGPath;
-    rim.fillColor=UIColor.clearColor.CGColor;
-    rim.strokeColor=[UIColor colorWithWhite:1 alpha:.55].CGColor;
-    rim.lineWidth=.8;
-    [capsule.layer addSublayer:rim];
-    UIView *grip=[[UIView alloc] initWithFrame:CGRectMake((kEdgeHandleCapWidth-3)*.5,kEdgeHandleCapHeight*.5-10,3,20)];
-    grip.backgroundColor=[UIColor colorWithWhite:1 alpha:.6];
-    grip.layer.cornerRadius=1.5;
-    [capsule addSubview:grip];
-    [hit addSubview:capsule];
+    // v1.3.1: 主题色玻璃半圆（见 edgeHandleBuildVisualInView:left:）。
+    [self edgeHandleBuildVisualInView:hit left:left];
 
     UIPanGestureRecognizer *pan=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(edgeHandlePan:)];
     pan.delaysTouchesBegan=NO;
