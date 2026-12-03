@@ -9,12 +9,13 @@
 // 60 点、沿边 120 点都算按到），面积约为小弧的 2.3 倍；按下轻放大给反馈。
 #import "FMInternal.h"
 
-// 热区（含透明抓取边距，不变——只换可视层）与可视半圆的尺寸，点。
-// v1.3.1: 竖胶囊和微珠撞脸，改成贴边半圆（扁一点点的半椭圆，弧面朝屏内）。
+// 热区（含透明抓取边距）与可视把手的尺寸，点。
+// v1.3.1: 把手就是微珠的胶囊形状压扁一点——同一套缺口轮廓/玻璃/描边/投影/边缘
+// 光，尺寸换成半圆比例（凸出 22 × 沿边 56；微珠默认 22×80 的竖胶囊）。
 static const CGFloat kEdgeHandleHitWidth = 60.0;
 static const CGFloat kEdgeHandleHitHeight = 120.0;
-static const CGFloat kEdgeHandleArcHeight = 52.0;   // 沿边的高度（半圆直径）
-static const CGFloat kEdgeHandleArcDepth = 20.0;    // 向屏内鼓的深度（压扁后）
+static const CGFloat kEdgeHandleReach = 22.0;    // 从墙里凸出来的宽度
+static const CGFloat kEdgeHandleLength = 56.0;   // 沿边的长度（半圆比例）
 
 @implementation FMManager (EdgeHandle)
 
@@ -44,68 +45,82 @@ static const CGFloat kEdgeHandleArcDepth = 20.0;    // 向屏内鼓的深度（�
     return CGPointMake(x,y);
 }
 
-// 半圆路径（热区坐标系）：平边贴屏幕边（略压进 2 点，不留发丝缝），弧面朝
-// 屏内；右边把手是同一路径绕热区中线镜像。
-- (UIBezierPath *)edgeHandlePathInView:(UIView *)hit left:(BOOL)left {
-    CGFloat h=kEdgeHandleArcHeight, d=kEdgeHandleArcDepth;
-    // 以平边为 x=0 的真半圆，横向压扁到深度 d。
-    UIBezierPath *path=[UIBezierPath bezierPath];
-    [path moveToPoint:CGPointMake(0,0)];
-    [path addLineToPoint:CGPointMake(0,h)];
-    [path addArcWithCenter:CGPointMake(0,h*.5) radius:h*.5
-                startAngle:M_PI_2 endAngle:-M_PI_2 clockwise:NO];
-    [path closePath];
-    [path applyTransform:CGAffineTransformMake(d/(h*.5),0,0,1,0,0)];
-    CGAffineTransform place=CGAffineTransformMakeTranslation(-2,(hit.bounds.size.height-h)*.5);
-    if(!left)
-        place=CGAffineTransformConcat(CGAffineTransformMakeTranslation(hit.bounds.size.width,0),
-                    CGAffineTransformConcat(CGAffineTransformMakeScale(-1,1),place));
-    [path applyTransform:place];
-    return path;
-}
-
-// 半圆的视觉层：投影（shadowPath 跟着形走，朝屏内）+ 主题色填充 + 上亮下暗的
-// 明暗渐变 + 弧面白描边。
-// v1.3.1 修正：这里不用模糊玻璃——UIVisualEffectView 被形状蒙版裁剪时合成会坏
-// （真机上渲染成一团黑，就是这个把手曾显示的“黑乎乎”）。普通图层配蒙版永远稳。
+// 把手的可视层：微珠的画法原样搬来（同一套缺口轮廓 + 玻璃 + 描边 + 投影 +
+// 边缘光 + 胶囊渐变），只有尺寸是压扁的半圆规格。FMApplySideNotch 内部读的是
+// 微珠自己的设置尺寸，没法直接复用，这里按它的实现用半圆规格重走一遍。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
-    UIBezierPath *path=[self edgeHandlePathInView:hit left:left];
-    // 投影垫底：透明度 0.01 才投得出来，shadowPath 用半圆路径，影子朝屏内。
-    UIView *shadow=[[UIView alloc] initWithFrame:hit.bounds];
-    shadow.tag=9402;
-    shadow.backgroundColor=[UIColor colorWithWhite:0 alpha:.01];
-    shadow.layer.shadowPath=path.CGPath;
-    shadow.layer.shadowColor=UIColor.blackColor.CGColor;
-    shadow.layer.shadowOpacity=.28;
-    shadow.layer.shadowRadius=9;
-    shadow.layer.shadowOffset=CGSizeMake(left?3:-3,4);
-    shadow.userInteractionEnabled=NO;
-    [hit addSubview:shadow];
-    // 主题色主体。
-    CAShapeLayer *body=[CAShapeLayer layer];
-    body.frame=hit.bounds;
-    body.path=path.CGPath;
-    body.fillColor=[FMAccent() colorWithAlphaComponent:.92].CGColor;
-    body.strokeColor=UIColor.clearColor.CGColor;
-    [hit.layer addSublayer:body];
-    // 上亮下暗的明暗渐变，一点点立体感。
-    CAGradientLayer *shade=[CAGradientLayer layer];
-    shade.frame=hit.bounds;
-    shade.colors=@[(__bridge id)[UIColor colorWithWhite:1 alpha:.16].CGColor,
-                   (__bridge id)[UIColor colorWithWhite:0 alpha:.12].CGColor];
-    CAShapeLayer *shadeMask=[CAShapeLayer layer];
-    shadeMask.frame=hit.bounds;
-    shadeMask.path=path.CGPath;
-    shade.mask=shadeMask;
-    [hit.layer addSublayer:shade];
-    // 弧面白描边（平边贴墙在屏幕外）。
+    // 半圆规格的微珠胶囊参数：凸出、沿边、圆角曲线全跟微珠的样式设置走，
+    // 只是 reach/length 换成扁的比例。
+    FMHandleMetrics m=FMHandleMetricsFor(kEdgeHandleReach,kEdgeHandleLength,
+                                         FMOrbStyleValue(@"orbSoftness"),
+                                         FMOrbHandleIsCapsule(),
+                                         FMOrbStyleValue(@"orbCapsuleCorner"));
+    CGSize size=FMHandleFrameSize(m);
+    // 贴墙摆：左边贴热区左缘，右边贴热区右缘，垂直居中。
+    CGRect f=CGRectMake(left?0:hit.bounds.size.width-size.width,
+                        (hit.bounds.size.height-size.height)*.5,
+                        size.width,size.height);
+    UIView *body=[[UIView alloc] initWithFrame:f];
+    body.tag=9401;
+    body.userInteractionEnabled=NO;
+    // 投影挂在 body 层上（和微珠一样带主题色），shadowPath 稍后用轮廓设置。
+    body.layer.shadowColor=FMAccent().CGColor;
+    body.layer.shadowOpacity=.24;
+    body.layer.shadowRadius=6;
+    body.layer.shadowOffset=CGSizeMake(0,1);
+    [hit addSubview:body];
+    // 边缘光垫底（微珠同款）。
+    FMAddOrbBackdrop(body,left);
+    // 缺口轮廓：基础路径贴右墙，左边镜像。
+    UIBezierPath *outline=FMNotchFamilyPath(FMHandleNotchParams(m,1,0,0));
+    if(left) [outline applyTransform:CGAffineTransformMake(-1,0,0,1,body.bounds.size.width,0)];
+    // 玻璃 + 轮廓（FMApplySideNotch 的 collapsed 分支，按扁规格重走）。
+    UIView *glass=[self glass:body.bounds radius:0 strong:NO];
+    glass.tag=9402;
+    glass.userInteractionEnabled=NO;
+    CAShapeLayer *clip=[CAShapeLayer layer];
+    clip.frame=body.bounds;
+    clip.path=outline.CGPath;
+    glass.layer.cornerRadius=0;
+    glass.layer.borderWidth=0;
+    glass.layer.mask=clip;
+    body.layer.shadowPath=outline.CGPath;
     CAShapeLayer *rim=[CAShapeLayer layer];
-    rim.frame=hit.bounds;
-    rim.path=path.CGPath;
+    rim.frame=body.bounds;
+    rim.path=outline.CGPath;
     rim.fillColor=UIColor.clearColor.CGColor;
-    rim.strokeColor=[UIColor colorWithWhite:1 alpha:.65].CGColor;
-    rim.lineWidth=1;
-    [hit.layer addSublayer:rim];
+    rim.strokeColor=[(FMMenuDark()?UIColor.blackColor:UIColor.whiteColor) colorWithAlphaComponent:
+                     (FMMenuDark()?.42:.32)].CGColor;
+    rim.lineWidth=.7;
+    [glass.layer addSublayer:rim];
+    [body addSubview:glass];
+    // 表面高光 + 胶囊主体（FMAddOrbCapsule 的渐变，按半圆尺寸摆）。
+    CAGradientLayer *surface=[CAGradientLayer layer];
+    surface.frame=glass.bounds;
+    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.08].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.02].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.10].CGColor];
+    surface.locations=@[@0,@.48,@1];
+    surface.startPoint=CGPointMake(0,0);surface.endPoint=CGPointMake(1,1);
+    [glass.layer addSublayer:surface];
+    CAGradientLayer *capsule=[CAGradientLayer layer];
+    capsule.frame=CGRectMake(0,(body.bounds.size.height-size.height)*.5,
+                             kEdgeHandleReach,size.height);
+    capsule.colors=FMMenuDark()?@[(id)[UIColor.whiteColor colorWithAlphaComponent:.24].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.09].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.18].CGColor]:
+                                 @[(id)[UIColor.blackColor colorWithAlphaComponent:.16].CGColor,
+                                  (id)[UIColor.blackColor colorWithAlphaComponent:.07].CGColor,
+                                  (id)[UIColor.blackColor colorWithAlphaComponent:.12].CGColor];
+    capsule.locations=@[@0,@.52,@1];
+    capsule.startPoint=CGPointMake(left?1:0,0);capsule.endPoint=CGPointMake(left?0:1,1);
+    capsule.cornerCurve=kCACornerCurveCircular;
+    CGFloat radius=kEdgeHandleReach*.5*FMOrbStyleValue(@"orbCapsuleCorner");
+    CAShapeLayer *pillMask=[CAShapeLayer layer];
+    pillMask.frame=capsule.bounds;
+    pillMask.path=[UIBezierPath bezierPathWithRoundedRect:capsule.bounds cornerRadius:radius].CGPath;
+    capsule.mask=pillMask;
+    [glass.layer addSublayer:capsule];
 }
 
 // 胶囊贴哪条边就把可视部分换到热区的哪一侧（拖动跨中线时跟着翻）。

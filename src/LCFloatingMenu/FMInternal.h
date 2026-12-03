@@ -412,7 +412,6 @@
 - (CGFloat)edgeHandleAnchorForY:(CGFloat)y;
 - (CGPoint)edgeHandleCenter;
 - (void)edgeHandleApplySide:(BOOL)left;
-- (UIBezierPath *)edgeHandlePathInView:(UIView *)hit left:(BOOL)left;
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left;
 - (void)edgeHandlePan:(UIPanGestureRecognizer *)g;
 - (void)edgeHandleHold:(UILongPressGestureRecognizer *)g;
