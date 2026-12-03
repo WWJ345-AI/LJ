@@ -412,9 +412,11 @@
 - (CGFloat)edgeHandleAnchorForY:(CGFloat)y;
 - (CGPoint)edgeHandleCenter;
 - (void)edgeHandleApplySide:(BOOL)left;
+- (UIBezierPath *)edgeHandlePathInView:(UIView *)hit left:(BOOL)left;
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left;
 - (void)edgeHandlePan:(UIPanGestureRecognizer *)g;
 - (void)edgeHandleHold:(UILongPressGestureRecognizer *)g;
+- (void)edgeHandleTapped:(UITapGestureRecognizer *)g;
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag;
 - (void)settingSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(float)min max:(float)max def:(float)def tag:(NSInteger)tag;
 - (void)settingValueSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format;

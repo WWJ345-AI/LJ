@@ -9,13 +9,12 @@
 // 60 点、沿边 120 点都算按到），面积约为小弧的 2.3 倍；按下轻放大给反馈。
 #import "FMInternal.h"
 
-// 热区（含透明抓取边距）与可视浅弧的尺寸，点。
-// v1.3.1: 贴墙浅弧（180° 弧带横向压扁、实心填充），液体玻璃材质（和微珠同一
-// 个模糊底）——小、扁、素净。
+// 热区（含透明抓取边距，不变——只换可视层）与可视半圆的尺寸，点。
+// v1.3.1: 竖胶囊和微珠撞脸，改成贴边半圆（扁一点点的半椭圆，弧面朝屏内）。
 static const CGFloat kEdgeHandleHitWidth = 60.0;
 static const CGFloat kEdgeHandleHitHeight = 120.0;
-static const CGFloat kEdgeHandleRingRadius = 20.0;  // 弧的纵向半径（高 = 直径 40）
-static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 12）
+static const CGFloat kEdgeHandleArcHeight = 52.0;   // 沿边的高度（半圆直径）
+static const CGFloat kEdgeHandleArcDepth = 20.0;    // 向屏内鼓的深度（压扁后）
 
 @implementation FMManager (EdgeHandle)
 
@@ -45,65 +44,72 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     return CGPointMake(x,y);
 }
 
-// 把手的可视层：贴墙浅弧（180° 弧带横向压扁、实心填充），液体玻璃材质。
-// 两个防翻车要点：① 形状蒙版必须设 frame（零尺寸蒙版把模糊合成搞坏——
-// 首版黑块的根因）；② 玻璃的框架必须收紧到形状自己的包围盒（微珠就是
-// 这么干的）——某些系统版本对特效视图的祖先蒙版会漏裁，玻璃越小漏出来
-// 的越看不见（微珠的玻璃≈形状尺寸所以从没露过馅）。
+// 半圆路径（热区坐标系）：平边贴屏幕边（略压进 2 点，不留发丝缝），弧面朝
+// 屏内；右边把手是同一路径绕热区中线镜像。
+- (UIBezierPath *)edgeHandlePathInView:(UIView *)hit left:(BOOL)left {
+    CGFloat h=kEdgeHandleArcHeight, d=kEdgeHandleArcDepth;
+    // 以平边为 x=0 的真半圆，横向压扁到深度 d。
+    UIBezierPath *path=[UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0,0)];
+    [path addLineToPoint:CGPointMake(0,h)];
+    [path addArcWithCenter:CGPointMake(0,h*.5) radius:h*.5
+                startAngle:M_PI_2 endAngle:-M_PI_2 clockwise:NO];
+    [path closePath];
+    [path applyTransform:CGAffineTransformMake(d/(h*.5),0,0,1,0,0)];
+    CGAffineTransform place=CGAffineTransformMakeTranslation(-2,(hit.bounds.size.height-h)*.5);
+    if(!left)
+        place=CGAffineTransformConcat(CGAffineTransformMakeTranslation(hit.bounds.size.width,0),
+                    CGAffineTransformConcat(CGAffineTransformMakeScale(-1,1),place));
+    [path applyTransform:place];
+    return path;
+}
+
+// 半圆的视觉层：投影（shadowPath 跟着形走，朝屏内）+ 玻璃模糊 + 主题强调色
+// 渲染 + 弧面白描边。主题色玻璃：跟随设置里的主题色变，和微珠的素色玻璃区分。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
-    CGFloat R=kEdgeHandleRingRadius;
-    // 浅弧的闭合轮廓（热区坐标）：上端点沿弧到下端点，沿墙线闭合，横向压扁。
-    CGPoint center=left?CGPointMake(0,hit.bounds.size.height*.5)
-                       :CGPointMake(hit.bounds.size.width,hit.bounds.size.height*.5);
-    UIBezierPath *outline=[UIBezierPath bezierPath];
-    [outline addArcWithCenter:center radius:R
-                    startAngle:-M_PI_2 endAngle:M_PI_2 clockwise:left];
-    [outline closePath];
-    [outline applyTransform:CGAffineTransformMake(kEdgeHandleRingSquash,0,0,1,
-                                                  center.x*(1-kEdgeHandleRingSquash),0)];
-    // 投影垫底：透明度 0.01 才投得出来；shadowPath 一旦设置，影子就按路径
-    // 渲染（与内容透明度无关），天然是弧形。
+    UIBezierPath *path=[self edgeHandlePathInView:hit left:left];
+    // 投影垫底：透明度 0.01 才投得出来，shadowPath 用半圆路径，影子朝屏内。
     UIView *shadow=[[UIView alloc] initWithFrame:hit.bounds];
     shadow.tag=9402;
     shadow.backgroundColor=[UIColor colorWithWhite:0 alpha:.01];
-    shadow.layer.shadowPath=outline.CGPath;
+    shadow.layer.shadowPath=path.CGPath;
     shadow.layer.shadowColor=UIColor.blackColor.CGColor;
-    shadow.layer.shadowOpacity=.2;
-    shadow.layer.shadowRadius=5;
-    shadow.layer.shadowOffset=CGSizeMake(left?2:-2,2);
+    shadow.layer.shadowOpacity=.28;
+    shadow.layer.shadowRadius=9;
+    shadow.layer.shadowOffset=CGSizeMake(left?3:-3,4);
     shadow.userInteractionEnabled=NO;
     [hit addSubview:shadow];
-    // 液体玻璃：微珠同一个模糊底，框架收紧到浅弧的包围盒，蒙版用局部坐标。
-    CGRect box=outline.bounds;
+    // 玻璃底罩半圆蒙版；主题强调色半透明渲染叠上面，白描边只勾得出弧面
+    // （平边贴墙在屏幕外）。
+    // 两个防翻车要点（微珠同款做法）：① 蒙版必须设 frame 且用玻璃局部坐标
+    // ——漏了 frame 模糊的合成会坏（首版黑块的根因）；② 玻璃框架收紧到半圆
+    // 自己的包围盒——某些系统版本对特效视图的蒙版会漏裁，玻璃越小漏出来的
+    // 越看不见。
+    CGRect box=path.bounds;
     UIView *glass=[self glass:box radius:0 strong:NO];
     glass.tag=9401;
     glass.userInteractionEnabled=NO;
-    UIBezierPath *local=[outline copy];
+    UIBezierPath *local=[path copy];
     [local applyTransform:CGAffineTransformMakeTranslation(-box.origin.x,-box.origin.y)];
-    CAShapeLayer *clip=[CAShapeLayer layer];
-    clip.frame=glass.bounds;
-    clip.path=local.CGPath;
+    CAShapeLayer *mask=[CAShapeLayer layer];
+    mask.frame=glass.bounds;
+    mask.path=local.CGPath;
     glass.layer.cornerRadius=0;
     glass.layer.borderWidth=0;
-    glass.layer.mask=clip;
+    glass.layer.mask=mask;
     [hit addSubview:glass];
-    // 内部一点明暗（微珠胶囊同款低透明度渐变，不鲜艳）：上微亮、中透、下微暗。
-    CAGradientLayer *surface=[CAGradientLayer layer];
-    surface.frame=glass.bounds;
-    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.10].CGColor,
-                     (id)[UIColor.whiteColor colorWithAlphaComponent:.03].CGColor,
-                     (id)[UIColor.blackColor colorWithAlphaComponent:.07].CGColor];
-    surface.locations=@[@0,@.5,@1];
-    surface.startPoint=CGPointMake(.5,0);surface.endPoint=CGPointMake(.5,1);
-    [glass.layer addSublayer:surface];
-    // 描边：和微珠同一套规则（浅色模式淡黑、深色模式淡白）。
+    CAShapeLayer *tint=[CAShapeLayer layer];
+    tint.frame=glass.bounds;
+    tint.path=local.CGPath;
+    tint.fillColor=[FMAccent() colorWithAlphaComponent:.32].CGColor;
+    tint.strokeColor=UIColor.clearColor.CGColor;
+    [glass.layer addSublayer:tint];
     CAShapeLayer *rim=[CAShapeLayer layer];
     rim.frame=glass.bounds;
     rim.path=local.CGPath;
     rim.fillColor=UIColor.clearColor.CGColor;
-    rim.strokeColor=[(FMMenuDark()?UIColor.whiteColor:UIColor.blackColor) colorWithAlphaComponent:
-                     (FMMenuDark()?.42:.32)].CGColor;
-    rim.lineWidth=.7;
+    rim.strokeColor=[UIColor colorWithWhite:1 alpha:.6].CGColor;
+    rim.lineWidth=1;
     [glass.layer addSublayer:rim];
 }
 
@@ -140,7 +146,7 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     hit.center=[self edgeHandleCenter];
     hit.backgroundColor=UIColor.clearColor;
     hit.accessibilityLabel=@"侧滑轮盘";
-    hit.accessibilityHint=@"按住往里拉出转盘，沿弧滑选，松手打开；推过黄弧回桌面；沿边拖动挪位置，长按进设置";
+    hit.accessibilityHint=@"轻点进后台；按住往里拉出转盘，沿弧滑选，松手打开；推过黄弧回桌面；沿边拖动挪位置，长按进设置";
     hit.accessibilityTraits=UIAccessibilityTraitButton;
 
     // v1.3.1: 主题色玻璃半圆（见 edgeHandleBuildVisualInView:left:）。
@@ -151,6 +157,11 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     pan.delaysTouchesEnded=NO;
     pan.cancelsTouchesInView=YES;
     [hit addGestureRecognizer:pan];
+    // v1.3.1: 轻点进后台——原版微珠「轻点 → 进后台」在把手上的对应物。
+    // 多任务开着时 toggleMenu 走自适应切换器（任务卡片/网格，iPhone/iPad
+    // 显示形式管它）；关着时打开应用抽屉。
+    UITapGestureRecognizer *tap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(edgeHandleTapped:)];
+    [hit addGestureRecognizer:tap];
     UILongPressGestureRecognizer *hold=[[UILongPressGestureRecognizer alloc] initWithTarget:self
                                                                                     action:@selector(edgeHandleHold:)];
     hold.minimumPressDuration=FMHoldOpenSeconds();
@@ -258,6 +269,15 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     FMHaptic(UIImpactFeedbackStyleHeavy,.9);
     FMLog(@"edge-wheel",@"hold-open");
     [self openSettingsPresented];
+}
+
+// v1.3.1: 轻点把手 = 原版微珠的「轻点 → 进后台」。多任务开着时打开自适应
+// 切换器（任务卡片/网格，按设置里的 iPhone/iPad 显示形式）；关着时打开应用
+// 抽屉。正在拉转盘时的零星轻点忽略。
+- (void)edgeHandleTapped:(UITapGestureRecognizer *)g {
+    if(_edgeHandleIntent!=0 || _wheelActive) return;
+    FMLog(@"edge-wheel",@"tap-menu");
+    [self toggleMenu:NO];
 }
 
 @end

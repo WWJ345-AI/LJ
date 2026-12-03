@@ -339,6 +339,7 @@
     // 侧滑轮盘：屏幕边上的胶囊把手，转盘从把手位置长出来。
     [self section:@"把手手势" sub:@"把手可沿边拖动换位置（高度和左右边记住）。" in:s];
     NSArray *legend=@[
+        @[@"hand.tap",@"轻点",@"进后台：多任务开着时出任务卡片/网格（按下面 iPhone/iPad），关着时出应用列表"],
         @[@"arrow.right",@"按住往里拉",@"出转盘，图标铺满整条弧"],
         @[@"hand.point.up.left",@"沿弧滑",@"压着的图标放大，换一个震一下"],
         @[@"hand.tap",@"松手",@"压着图标就打开；没压着就收回"],
@@ -891,14 +892,31 @@
 // 顺手把 LC 侧的自适应关掉，之后就只认新键。
 - (NSInteger)switchGestureIndex {
     id saved=[HostDefaults() objectForKey:Pref(@"switchGesture")];
+    NSInteger index;
     if([saved isKindOfClass:NSNumber.class]) {
-        NSInteger index=[saved integerValue];
-        return (index>=0 && index<=2)?index:1;
+        index=[saved integerValue];
+        if(index<0 || index>2) index=1;
+    } else {
+        // v1.3 一次性迁移：老「多任务切换模式」→ 新三选一。系统→系统（LC），
+        // 微珠/自适应→微珠。
+        index=[LCOrbitMultitask usesSystemMenu]?0:1;
+        SetPref(@"switchGesture",@(index));
     }
-    NSInteger index=[LCOrbitMultitask usesSystemMenu]?0:1;
-    SetPref(@"switchGesture",@(index));
-    if(FMHostUI() && [LCOrbitMultitask usesAdaptiveSwitcher])
-        [LCOrbitMultitask setUseAdaptiveSwitcher:NO error:NULL];
+    // v1.3.1 修正（一次性布线）：微珠/侧滑轮盘模式下 LC 侧保持「自适应切换器」
+    // 开着——轻点进后台（任务卡片/网格）靠它，iPhone/iPad 显示形式也管它。
+    // 早版迁移错把自适应关了，这里补回来；幂等，只跑一次。
+    if(!BoolPref(@"switchGestureWired",NO)) {
+        SetPref(@"switchGestureWired",@YES);
+        if(FMHostUI()) {
+            if(index==0) {
+                [LCOrbitMultitask setUseSystemMenu:YES error:NULL];
+                [LCOrbitMultitask setUseAdaptiveSwitcher:NO error:NULL];
+            } else {
+                [LCOrbitMultitask setUseSystemMenu:NO error:NULL];
+                [LCOrbitMultitask setUseAdaptiveSwitcher:YES error:NULL];
+            }
+        }
+    }
     return index;
 }
 - (void)switchGestureRow:(UIStackView *)s {
@@ -919,20 +937,28 @@
     NSInteger choice=segment.selectedSegmentIndex;
     if(choice<0 || choice>2) return;
     if(choice==1 || choice==2) {
-        // 先把多任务菜单从「系统」切走（它会让悬浮层消失），微珠/把手才能活。
+        // 微珠/侧滑轮盘：多任务菜单从「系统」切走（它会让悬浮层消失），并把
+        // 「自适应切换器」打开——轻点进后台（任务卡片/网格）和 iPhone/iPad
+        // 显示形式都靠它，这是原版的行为。
         NSError *error=nil;
-        if(FMHostUI() && [LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:NO error:&error]) {
-            segment.selectedSegmentIndex=[self switchGestureIndex];
-            [self showMessage:@"无法切换手势" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
-            return;
+        if(FMHostUI()) {
+            if(([LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:NO error:&error])
+               || (![LCOrbitMultitask usesAdaptiveSwitcher] && ![LCOrbitMultitask setUseAdaptiveSwitcher:YES error:&error])) {
+                segment.selectedSegmentIndex=[self switchGestureIndex];
+                [self showMessage:@"无法切换手势" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
+                return;
+            }
         }
     } else {
         NSError *error=nil;
-        if(FMHostUI() && ![LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:YES error:&error]) {
-            // 没切成系统菜单：分段如实弹回。
-            segment.selectedSegmentIndex=[self switchGestureIndex];
-            [self showMessage:@"无法切到系统（LC）" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
-            return;
+        if(FMHostUI()) {
+            if((![LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:YES error:&error])
+               || ([LCOrbitMultitask usesAdaptiveSwitcher] && ![LCOrbitMultitask setUseAdaptiveSwitcher:NO error:&error])) {
+                // 没切成系统菜单：分段如实弹回。
+                segment.selectedSegmentIndex=[self switchGestureIndex];
+                [self showMessage:@"无法切到系统（LC）" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
+                return;
+            }
         }
     }
     SetPref(@"switchGesture",@(choice));
