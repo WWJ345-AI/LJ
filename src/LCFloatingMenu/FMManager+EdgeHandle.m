@@ -10,12 +10,12 @@
 #import "FMInternal.h"
 
 // 热区（含透明抓取边距）与可视半圆环的尺寸，点。
-// v1.3.1: 把手是贴墙半圆环（180° 弧带，两端坐在屏幕边上，弧面朝屏内），
-// 主题色沿弧渐变——和微珠的实心胶囊彻底是两种东西。
+// v1.3.1: 贴墙浅弧环（180° 弧带横向压扁），白色渐变 + 细描边——小、扁、素净。
 static const CGFloat kEdgeHandleHitWidth = 60.0;
 static const CGFloat kEdgeHandleHitHeight = 120.0;
-static const CGFloat kEdgeHandleRingRadius = 28.0;  // 弧的半径（高 = 直径 56，深 = 半径 28）
-static const CGFloat kEdgeHandleRingBand = 9.0;     // 环带的粗细
+static const CGFloat kEdgeHandleRingRadius = 20.0;  // 弧的纵向半径（高 = 直径 40）
+static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 12）
+static const CGFloat kEdgeHandleRingBand = 7.0;     // 环带的粗细
 
 @implementation FMManager (EdgeHandle)
 
@@ -45,28 +45,38 @@ static const CGFloat kEdgeHandleRingBand = 9.0;     // 环带的粗细
     return CGPointMake(x,y);
 }
 
-// 把手的可视层：贴墙半圆环（180° 弧带），主题色沿弧渐变 + 内侧白高光弧 +
-// 跟弧走的投影。渐变层罩弧形描边蒙版（描边描不了渐变，反过来用渐变裁出环带），
-// 一层搞定，不裁任何模糊（黑块的教训），任何系统稳定。
+// 把手的可视层：贴墙浅弧环（180° 弧带横向压扁），白色渐变 + 细描边 + 跟弧
+// 投影。小而扁、素净不抢戏；渐变层罩弧形描边蒙版（描边描不了渐变，反过来用
+// 渐变裁出环带），一层搞定，不裁任何模糊（黑块的教训），任何系统稳定。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
     CGFloat R=kEdgeHandleRingRadius, band=kEdgeHandleRingBand;
-    // 弧心在墙上，上端点经最凸点到下端点；左边朝 +x 鼓，右边朝 -x 鼓。
+    // 弧心在墙上，上端点经最凸点到下端点；左边朝 +x 鼓，右边朝 -x 鼓，
+    // 再绕墙线横向压扁——浅浅的一条弧，不占地方。
     CGPoint center=left?CGPointMake(0,hit.bounds.size.height*.5)
                        :CGPointMake(hit.bounds.size.width,hit.bounds.size.height*.5);
     UIBezierPath *arc=[UIBezierPath bezierPath];
     [arc addArcWithCenter:center radius:R
                 startAngle:-M_PI_2 endAngle:M_PI_2 clockwise:left];
-    // 主体：主题色亮一档 → 主题色，沿弧从上到下。
-    UIColor *accent=FMAccent();
-    CGFloat ar,ag,ab,aa;
-    [accent getRed:&ar green:&ag blue:&ab alpha:&aa];
-    UIColor *light=[UIColor colorWithRed:MIN(1,ar+(1-ar)*.35)
-                                    green:MIN(1,ag+(1-ag)*.35)
-                                     blue:MIN(1,ab+(1-ab)*.35)
-                                    alpha:1];
+    [arc applyTransform:CGAffineTransformMake(kEdgeHandleRingSquash,0,0,1,
+                                              center.x*(1-kEdgeHandleRingSquash),0)];
+    // 细描边垫底：比环带宽一圈的淡黑描边，浅色壁纸上白环也有轮廓。
+    CAShapeLayer *outline=[CAShapeLayer layer];
+    outline.frame=hit.bounds;
+    outline.path=arc.CGPath;
+    outline.fillColor=UIColor.clearColor.CGColor;
+    outline.strokeColor=[UIColor colorWithWhite:0 alpha:.12].CGColor;
+    outline.lineWidth=band+1.6;
+    outline.lineCap=kCALineCapRound;
+    outline.shadowColor=UIColor.blackColor.CGColor;
+    outline.shadowOpacity=.18;
+    outline.shadowRadius=5;
+    outline.shadowOffset=CGSizeMake(left?2:-2,2);
+    [hit.layer addSublayer:outline];
+    // 主体：白色从上到下渐淡，罩弧形描边蒙版裁出环带。
     CAGradientLayer *ring=[CAGradientLayer layer];
     ring.frame=hit.bounds;
-    ring.colors=@[(id)light.CGColor,(id)accent.CGColor];
+    ring.colors=@[(id)[UIColor colorWithWhite:1 alpha:.95].CGColor,
+                  (id)[UIColor colorWithWhite:1 alpha:.62].CGColor];
     ring.startPoint=CGPointMake(.5,0);
     ring.endPoint=CGPointMake(.5,1);
     CAShapeLayer *arcMask=[CAShapeLayer layer];
@@ -77,24 +87,7 @@ static const CGFloat kEdgeHandleRingBand = 9.0;     // 环带的粗细
     arcMask.lineWidth=band;
     arcMask.lineCap=kCALineCapRound;
     ring.mask=arcMask;
-    // 投影跟着蒙版后的内容走，天然是环形的。
-    ring.shadowColor=UIColor.blackColor.CGColor;
-    ring.shadowOpacity=.25;
-    ring.shadowRadius=7;
-    ring.shadowOffset=CGSizeMake(left?2:-2,3);
     [hit.layer addSublayer:ring];
-    // 内侧细白高光弧，一点立体感。
-    UIBezierPath *inner=[UIBezierPath bezierPath];
-    [inner addArcWithCenter:center radius:R-band*.5+.75
-                 startAngle:-M_PI_2 endAngle:M_PI_2 clockwise:left];
-    CAShapeLayer *glow=[CAShapeLayer layer];
-    glow.frame=hit.bounds;
-    glow.path=inner.CGPath;
-    glow.fillColor=UIColor.clearColor.CGColor;
-    glow.strokeColor=[UIColor colorWithWhite:1 alpha:.45].CGColor;
-    glow.lineWidth=1.5;
-    glow.lineCap=kCALineCapRound;
-    [hit.layer addSublayer:glow];
 }
 
 // 胶囊贴哪条边就把可视部分换到热区的哪一侧（拖动跨中线时跟着翻）。
