@@ -48,7 +48,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
 // 收紧），蒙版自带 frame——黑块/矩形那两个坑都不存在。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
     // 微珠自己的规格（侧边栏的凸出宽度/长度/圆角那些）。
-    CGSize size=FMHandleFrameSize(FMOrbHandleMetrics(FMOrbHandleIsCapsule()));
+    FMHandleMetrics m=FMOrbHandleMetrics(FMOrbHandleIsCapsule());
+    CGSize size=FMHandleFrameSize(m);
     // 贴墙摆：左边贴热区左缘，右边贴热区右缘，垂直居中。
     CGRect f=CGRectMake(left?0:hit.bounds.size.width-size.width,
                         (hit.bounds.size.height-size.height)*.5,
@@ -69,8 +70,34 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     glass.tag=9402;
     glass.userInteractionEnabled=NO;
     FMApplySideNotch(glass,body.layer,left,YES,YES);
-    // 表面高光 + 胶囊主体（微珠同款渐变，按微珠设置摆）。
-    FMAddOrbCapsule(glass,left);
+    // 表面高光 + 胶囊主体：微珠同款结构，透明度减半——把手比微珠更清透。
+    // （FMAddOrbCapsule 里的数值是微珠的，这里照它的几何、用一半的浓度。）
+    CAGradientLayer *surface=[CAGradientLayer layer];
+    surface.frame=glass.bounds;
+    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.05].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.015].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.06].CGColor];
+    surface.locations=@[@0,@.48,@1];
+    surface.startPoint=CGPointMake(0,0);surface.endPoint=CGPointMake(1,1);
+    [glass.layer addSublayer:surface];
+    CAGradientLayer *capsule=[CAGradientLayer layer];
+    capsule.frame=CGRectMake(0,(body.bounds.size.height-size.height)*.5,
+                             m.reach,size.height);
+    capsule.colors=FMMenuDark()?@[(id)[UIColor.whiteColor colorWithAlphaComponent:.13].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.05].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.10].CGColor]:
+                                 @[(id)[UIColor.blackColor colorWithAlphaComponent:.09].CGColor,
+                                  (id)[UIColor.blackColor colorWithAlphaComponent:.04].CGColor,
+                                  (id)[UIColor.blackColor colorWithAlphaComponent:.07].CGColor];
+    capsule.locations=@[@0,@.52,@1];
+    capsule.startPoint=CGPointMake(left?1:0,0);capsule.endPoint=CGPointMake(left?0:1,1);
+    capsule.cornerCurve=kCACornerCurveCircular;
+    CGFloat radius=m.reach*.5*FMOrbStyleValue(@"orbCapsuleCorner");
+    CAShapeLayer *pillMask=[CAShapeLayer layer];
+    pillMask.frame=capsule.bounds;
+    pillMask.path=[UIBezierPath bezierPathWithRoundedRect:capsule.bounds cornerRadius:radius].CGPath;
+    capsule.mask=pillMask;
+    [glass.layer addSublayer:capsule];
     [body addSubview:glass];
 }
 

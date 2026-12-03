@@ -320,7 +320,7 @@
     if(gesture==1) {
         [self section:@"微珠手势" sub:@"原版悬浮珠的全部手势。" in:s];
         NSArray *legend=@[
-            @[@"hand.tap",@"轻点",@"进后台"],
+            @[@"hand.tap",@"轻点",@"打开抽屉栏（应用列表）"],
             @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
             @[@"hand.point.up.left",@"按住不动",@"震一下，松手开设置"]];
         NSMutableArray *legendRows=[NSMutableArray array];
@@ -902,14 +902,17 @@
         index=[LCOrbitMultitask usesSystemMenu]?0:1;
         SetPref(@"switchGesture",@(index));
     }
-    // v1.3.1 修正（一次性布线）：微珠/侧滑轮盘模式下 LC 侧保持「自适应切换器」
-    // 开着——轻点进后台（任务卡片/网格）靠它，iPhone/iPad 显示形式也管它。
-    // 早版迁移错把自适应关了，这里补回来；幂等，只跑一次。
-    if(!BoolPref(@"switchGestureWired",NO)) {
-        SetPref(@"switchGestureWired",@YES);
+    // v1.3.1 布线（一次性、幂等）：后台（任务卡片/网格）是轮盘的——只有侧滑轮盘
+    // 模式开「自适应切换器」（轻点把手进后台）；微珠模式关掉它，微珠轻点打开的
+    // 是抽屉栏（应用列表）；系统（LC）走 LC 自己的菜单。
+    if(!BoolPref(@"switchGestureWired2",NO)) {
+        SetPref(@"switchGestureWired2",@YES);
         if(FMHostUI()) {
             if(index==0) {
                 [LCOrbitMultitask setUseSystemMenu:YES error:NULL];
+                [LCOrbitMultitask setUseAdaptiveSwitcher:NO error:NULL];
+            } else if(index==1) {
+                [LCOrbitMultitask setUseSystemMenu:NO error:NULL];
                 [LCOrbitMultitask setUseAdaptiveSwitcher:NO error:NULL];
             } else {
                 [LCOrbitMultitask setUseSystemMenu:NO error:NULL];
@@ -937,13 +940,15 @@
     NSInteger choice=segment.selectedSegmentIndex;
     if(choice<0 || choice>2) return;
     if(choice==1 || choice==2) {
-        // 微珠/侧滑轮盘：多任务菜单从「系统」切走（它会让悬浮层消失），并把
-        // 「自适应切换器」打开——轻点进后台（任务卡片/网格）和 iPhone/iPad
-        // 显示形式都靠它，这是原版的行为。
+        // 微珠/侧滑轮盘：多任务菜单从「系统」切走（它会让悬浮层消失）。
+        // 后台（任务卡片/网格）是轮盘的：只有侧滑轮盘开「自适应切换器」
+        // （轻点把手进后台）；微珠模式关掉它，微珠轻点打开的是抽屉栏。
         NSError *error=nil;
         if(FMHostUI()) {
+            BOOL wantAdaptive=(choice==2);
             if(([LCOrbitMultitask usesSystemMenu] && ![LCOrbitMultitask setUseSystemMenu:NO error:&error])
-               || (![LCOrbitMultitask usesAdaptiveSwitcher] && ![LCOrbitMultitask setUseAdaptiveSwitcher:YES error:&error])) {
+               || ([LCOrbitMultitask usesAdaptiveSwitcher]!=wantAdaptive
+                   && ![LCOrbitMultitask setUseAdaptiveSwitcher:wantAdaptive error:&error])) {
                 segment.selectedSegmentIndex=[self switchGestureIndex];
                 [self showMessage:@"无法切换手势" details:error.localizedDescription?:@"当前 LC 不支持此功能。"];
                 return;
