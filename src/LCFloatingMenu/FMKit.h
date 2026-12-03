@@ -15,6 +15,7 @@
 #import "../LCOrbit/Core/LCOrbitKeepAlive.h"
 #import "../LCOrbit/Core/LCOrbitAudioGuard.h"
 #import "../LCOrbit/Core/LCOrbitWheel.h"
+#import "../LCOrbit/Core/LCOrbitSharedTweaksViewController.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
 #import <objc/runtime.h>

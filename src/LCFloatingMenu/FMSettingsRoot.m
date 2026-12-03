@@ -185,6 +185,19 @@
     FMSettingsSectionController *detail=[[FMSettingsSectionController alloc] initWithSection:@"diagnostics"];
     [self.navigationController pushViewController:detail animated:YES];
 }
+// v1.3：插件管理中心接回共享插件页（查看 / 启停 / 共享 / 按 App 分配）。
+// 游客里这一行也显示：进去会说明只能在 LC 主界面操作。
+- (void)openSharedTweaks {
+    LCOrbitSharedTweaksViewController *manager=
+        [[LCOrbitSharedTweaksViewController alloc]
+            initWithBackground:FMThemeColor(FMColorBackground)
+            surface:FMThemeColor(FMColorSurface)
+            text:FMThemeColor(FMColorText)
+            secondary:FMThemeColor(FMColorSecondary)
+            accent:FMAccent()];
+    [self.navigationController pushViewController:manager animated:YES];
+    FMLog(@"settings-open",@"plugin-center");
+}
 - (void)rebuild {
     if(!self.isViewLoaded || !self.contentScroll) return;
     self.view.backgroundColor=FMThemeColor(FMColorBackground);
@@ -231,9 +244,16 @@
                            badgeColor:[UIColor colorWithRed:175/255.0 green:82/255.0 blue:222/255.0 alpha:1.0]
                                action:@selector(openDiagnostics)];
     [logs.heightAnchor constraintEqualToConstant:60].active=YES;
+    // v1.3：插件管理中心回到「管理与支持」。
+    UIControl *plugins=[self navigationRow:@"插件管理中心" subtitle:@"查看、启停与共享插件"
+                               symbol:@"puzzlepiece.extension.fill"
+                           badgeColor:[UIColor colorWithRed:88/255.0 green:86/255.0 blue:214/255.0 alpha:1.0]
+                               action:@selector(openSharedTweaks)];
+    [plugins.heightAnchor constraintEqualToConstant:60].active=YES;
     NSMutableArray<UIView *> *mgmtRows=[NSMutableArray array];
     if(apps) [mgmtRows addObject:apps];
     if(compatibility) [mgmtRows addObject:compatibility];
+    if(plugins) [mgmtRows addObject:plugins];
     if(logs) [mgmtRows addObject:logs];
     UIView *mgmtCard=FMCreateGroupedCard(mgmtRows,58);
     if(mgmtCard) [stack addArrangedSubview:mgmtCard];
