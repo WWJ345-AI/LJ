@@ -45,13 +45,14 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     return CGPointMake(x,y);
 }
 
-// 把手的可视层：贴墙浅弧（180° 弧带横向压扁、实心填充），液体玻璃材质——
-// 和微珠同一个模糊底罩浅弧蒙版，配微珠同规则的描边和低透明度明暗渐变。
-// 注意：形状蒙版必须设 frame（微珠的 FMApplySideNotch 就是这么做的）——
-// 之前那次黑块就是蒙版漏了 frame，零尺寸蒙版把模糊的合成搞坏了。
+// 把手的可视层：贴墙浅弧（180° 弧带横向压扁、实心填充），液体玻璃材质。
+// 两个防翻车要点：① 形状蒙版必须设 frame（零尺寸蒙版把模糊合成搞坏——
+// 首版黑块的根因）；② 玻璃的框架必须收紧到形状自己的包围盒（微珠就是
+// 这么干的）——某些系统版本对特效视图的祖先蒙版会漏裁，玻璃越小漏出来
+// 的越看不见（微珠的玻璃≈形状尺寸所以从没露过馅）。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
     CGFloat R=kEdgeHandleRingRadius;
-    // 浅弧的闭合轮廓：上端点沿弧到下端点，沿墙线闭合，再横向压扁。
+    // 浅弧的闭合轮廓（热区坐标）：上端点沿弧到下端点，沿墙线闭合，横向压扁。
     CGPoint center=left?CGPointMake(0,hit.bounds.size.height*.5)
                        :CGPointMake(hit.bounds.size.width,hit.bounds.size.height*.5);
     UIBezierPath *outline=[UIBezierPath bezierPath];
@@ -60,7 +61,8 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     [outline closePath];
     [outline applyTransform:CGAffineTransformMake(kEdgeHandleRingSquash,0,0,1,
                                                   center.x*(1-kEdgeHandleRingSquash),0)];
-    // 投影垫底：透明度 0.01 才投得出来，shadowPath 用浅弧轮廓，影子朝屏内。
+    // 投影垫底：透明度 0.01 才投得出来；shadowPath 一旦设置，影子就按路径
+    // 渲染（与内容透明度无关），天然是弧形。
     UIView *shadow=[[UIView alloc] initWithFrame:hit.bounds];
     shadow.tag=9402;
     shadow.backgroundColor=[UIColor colorWithWhite:0 alpha:.01];
@@ -71,20 +73,23 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     shadow.layer.shadowOffset=CGSizeMake(left?2:-2,2);
     shadow.userInteractionEnabled=NO;
     [hit addSubview:shadow];
-    // 液体玻璃：微珠同一个模糊底，罩浅弧蒙版（frame 必设）。
-    UIView *glass=[self glass:hit.bounds radius:0 strong:NO];
+    // 液体玻璃：微珠同一个模糊底，框架收紧到浅弧的包围盒，蒙版用局部坐标。
+    CGRect box=outline.bounds;
+    UIView *glass=[self glass:box radius:0 strong:NO];
     glass.tag=9401;
     glass.userInteractionEnabled=NO;
+    UIBezierPath *local=[outline copy];
+    [local applyTransform:CGAffineTransformMakeTranslation(-box.origin.x,-box.origin.y)];
     CAShapeLayer *clip=[CAShapeLayer layer];
-    clip.frame=hit.bounds;
-    clip.path=outline.CGPath;
+    clip.frame=glass.bounds;
+    clip.path=local.CGPath;
     glass.layer.cornerRadius=0;
     glass.layer.borderWidth=0;
     glass.layer.mask=clip;
     [hit addSubview:glass];
     // 内部一点明暗（微珠胶囊同款低透明度渐变，不鲜艳）：上微亮、中透、下微暗。
     CAGradientLayer *surface=[CAGradientLayer layer];
-    surface.frame=hit.bounds;
+    surface.frame=glass.bounds;
     surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.10].CGColor,
                      (id)[UIColor.whiteColor colorWithAlphaComponent:.03].CGColor,
                      (id)[UIColor.blackColor colorWithAlphaComponent:.07].CGColor];
@@ -93,8 +98,8 @@ static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 1
     [glass.layer addSublayer:surface];
     // 描边：和微珠同一套规则（浅色模式淡黑、深色模式淡白）。
     CAShapeLayer *rim=[CAShapeLayer layer];
-    rim.frame=hit.bounds;
-    rim.path=outline.CGPath;
+    rim.frame=glass.bounds;
+    rim.path=local.CGPath;
     rim.fillColor=UIColor.clearColor.CGColor;
     rim.strokeColor=[(FMMenuDark()?UIColor.whiteColor:UIColor.blackColor) colorWithAlphaComponent:
                      (FMMenuDark()?.42:.32)].CGColor;
