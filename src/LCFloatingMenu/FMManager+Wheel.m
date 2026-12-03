@@ -11,11 +11,8 @@
 }
 // The count is a parameter so the settings preview can show a value the slider
 // is still deciding on, before it has been written anywhere.
-// 1.1.8: the ring and the second ring draw from one candidate pool, so the
-// two lanes can never show the same app. live = running tasks in multitask
-// order (flagged, so the wheel can dot them); idle = launchable apps, in the
-// recency order from idleAppsInRecencyOrder below.
-- (NSDictionary *)wheelCandidates {
+- (NSArray *)wheelItemsWithCount:(NSInteger)want {
+    want=(NSInteger)Clamp((CGFloat)want,4,8);
     NSMutableSet<NSString*> *seen=[NSMutableSet set];
     // Apps already in a multitask window.
     NSMutableArray *live=[NSMutableArray array];
@@ -28,11 +25,11 @@
         }
         UIImage *icon=FMWheelIconForTask(task);
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
-        [live addObject:@{@"icon":icon,@"title":task[@"title"]?:@"",@"payload":task,@"live":@YES}];
+        [live addObject:@{@"icon":icon,@"title":task[@"title"]?:@"",@"payload":task}];
     }
     // Apps that are not up yet, so the ring can launch something new.
     NSMutableArray *idle=[NSMutableArray array];
-    for(NSDictionary *app in [self idleAppsInRecencyOrder]) {
+    for(NSDictionary *app in [LCOrbitGuestService installedApps]) {
         if(![app[@"launchable"] boolValue]) continue;
         NSString *key=app[@"path"];
         if([key isKindOfClass:NSString.class]&&key.length) {
@@ -43,52 +40,10 @@
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
         [idle addObject:@{@"icon":icon,@"title":app[@"title"]?:@"",@"payload":app}];
     }
-    return @{@"live":live,@"idle":idle};
-}
-
-// 1.1.8: the fallback queue for empty ring slots follows the module's own
-// "recently opened" list (recentOpenedAppKeys) instead of the raw install
-// scan. The apps from the last session then stay on the wheel across a
-// restart, and a just-closed app lingers instead of vanishing; entries that
-// are not in the list (fresh installs) keep the install order behind them.
-- (NSArray *)idleAppsInRecencyOrder {
-    NSMutableArray *apps=[NSMutableArray array];
-    for(NSDictionary *app in [LCOrbitGuestService installedApps])
-        if([app[@"launchable"] boolValue]) [apps addObject:app];
-    if(apps.count<2) return apps;
-    id preference=[HostDefaults() objectForKey:Pref(@"recentOpenedAppKeys")];
-    NSArray *recent=[preference isKindOfClass:NSArray.class]?preference:@[];
-    if(recent.count==0) return apps;
-    NSMutableDictionary<NSString *,NSNumber *> *recentRank=[NSMutableDictionary dictionaryWithCapacity:recent.count];
-    for(NSUInteger i=0;i<recent.count;i++) {
-        NSString *key=recent[i];
-        if([key isKindOfClass:NSString.class]&&key.length&&!recentRank[key]) recentRank[key]=@(i);
-    }
-    if(recentRank.count==0) return apps;
-    // The comparator is not guaranteed stable, so the install order is kept
-    // explicitly: apps with the same recency rank stay where the scan put them.
-    NSMutableDictionary<NSValue *,NSNumber *> *installRank=[NSMutableDictionary dictionaryWithCapacity:apps.count];
-    for(NSUInteger i=0;i<apps.count;i++)
-        installRank[[NSValue valueWithPointer:(__bridge const void *)apps[i]]]=@(i);
-    NSMutableArray *sorted=[apps mutableCopy];
-    [sorted sortUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b) {
-        NSNumber *ra=recentRank[FMAppKey(a)]?:nil, *rb=recentRank[FMAppKey(b)]?:nil;
-        NSUInteger indexA=ra?ra.unsignedIntegerValue:NSNotFound;
-        NSUInteger indexB=rb?rb.unsignedIntegerValue:NSNotFound;
-        if(indexA!=indexB) return indexA<indexB?NSOrderedAscending:NSOrderedDescending;
-        NSNumber *ma=installRank[[NSValue valueWithPointer:(__bridge const void *)a]];
-        NSNumber *mb=installRank[[NSValue valueWithPointer:(__bridge const void *)b]];
-        NSUInteger manualA=ma?ma.unsignedIntegerValue:NSNotFound;
-        NSUInteger manualB=mb?mb.unsignedIntegerValue:NSNotFound;
-        return manualA<manualB?NSOrderedAscending:manualA>manualB?NSOrderedDescending:NSOrderedSame;
-    }];
-    return sorted;
-}
-
-// Running apps hold the middle of the arc and the idle ones take both ends,
-// so the ring reads at a glance as "these are up, everything else is spare".
-// Both rings assemble their share with this one shape.
-- (NSArray *)arrangeLive:(NSArray *)live idle:(NSArray *)idle liveUsed:(NSInteger)liveUsed total:(NSInteger)total {
+    // Running apps hold the middle of the arc and the idle ones take both ends,
+    // so the ring reads at a glance as "these are up, everything else is spare".
+    NSInteger liveUsed=MIN((NSInteger)live.count,want);
+    NSInteger total=MIN(want,liveUsed+(NSInteger)idle.count);
     NSInteger prefix=(total-liveUsed)/2;
     NSMutableArray *items=[NSMutableArray array];
     NSInteger idleCursor=0;
@@ -100,67 +55,6 @@
     // No desktop glyph in the ring: the pull past the outer line is the only
     // way to go home now.
     return items;
-}
-
-- (NSArray *)wheelItemsWithCount:(NSInteger)want {
-    want=(NSInteger)Clamp((CGFloat)want,4,8);
-    NSDictionary *pool=[self wheelCandidates];
-    // Hand the scan over to the second ring, which is asked next.
-    _wheelCandidatePool=pool;
-    NSArray *live=pool[@"live"], *idle=pool[@"idle"];
-    NSInteger liveCount=(NSInteger)live.count, idleCount=(NSInteger)idle.count;
-    // 1.1.10: remembered for the settings label, which shows the split the
-    // wheel would build now without scanning again.
-    _wheelPoolTotal=liveCount+idleCount;
-    // 1.1.9: with the second ring on, the first ring no longer takes its whole
-    // quota and leaves the outer one nearly empty — both fill together. With
-    // the switch off the quota is the slider, exactly as in 1.1.7.
-    BOOL secondRing=BoolPref(@"wheelSecondRing",NO);
-    NSInteger inner=secondRing
-        ? [LCOrbitWheel balancedInnerCountForTotal:liveCount+idleCount max:want] : want;
-    NSInteger liveUsed=MIN(liveCount,inner);
-    NSInteger total=MIN(inner,liveUsed+idleCount);
-    NSArray *items=[self arrangeLive:live idle:idle liveUsed:liveUsed total:total];
-    NSInteger leftovers=liveCount+idleCount-(NSInteger)items.count;
-    NSInteger outer=secondRing
-        ? MIN(leftovers,[LCOrbitWheel outerCountForInnerCount:(NSInteger)items.count]) : 0;
-    FMLog(@"wheel",[NSString stringWithFormat:@"wheel-pool live=%ld idle=%ld inner=%ld outer=%ld",
-        (long)liveCount,(long)idleCount,(long)items.count,(long)outer]);
-    return items;
-}
-
-// 1.1.8: what the inner ring did not take, same priority — leftover running
-// apps first (centred on the outer arc), then the recency/idle queue. The
-// wheel lays out only what the bigger circle fits, so a few extras are fine.
-// It reuses the pool the inner ring just scanned; called on its own it scans.
-- (NSArray *)wheelOuterPoolWithInnerCount:(NSInteger)want {
-    want=(NSInteger)Clamp((CGFloat)want,4,8);
-    NSDictionary *pool=_wheelCandidatePool?:[self wheelCandidates];
-    _wheelCandidatePool=nil;
-    NSArray *live=pool[@"live"], *idle=pool[@"idle"];
-    NSInteger liveUsed=MIN((NSInteger)live.count,want);
-    NSInteger innerIdle=MIN((NSInteger)idle.count,want-liveUsed);
-    NSArray *restLive=liveUsed<(NSInteger)live.count
-        ? [live subarrayWithRange:NSMakeRange((NSUInteger)liveUsed,(NSUInteger)(live.count-liveUsed))] : @[];
-    NSArray *restIdle=innerIdle<(NSInteger)idle.count
-        ? [idle subarrayWithRange:NSMakeRange((NSUInteger)innerIdle,(NSUInteger)(idle.count-innerIdle))] : @[];
-    NSInteger outerLive=MIN((NSInteger)restLive.count,16);
-    NSInteger outerTotal=MIN(16,outerLive+(NSInteger)restIdle.count);
-    return [self arrangeLive:restLive idle:restIdle liveUsed:outerLive total:outerTotal];
-}
-// 1.1.10: the "转盘应用数" label. Off = the old "N 个". On = the thumb only caps
-// the inner ring (the apps are split by balancedInnerCountForTotal), so the
-// label says what the two rings hold right now: "两圈 4 + 4 = 8 个". The pool
-// size is the one the last wheel build scanned; with none yet it scans once.
-- (NSString *)wheelCountTextForInner:(NSInteger)inner {
-    inner=(NSInteger)Clamp((CGFloat)inner,4,8);
-    if(!BoolPref(@"wheelSecondRing",NO)) return [NSString stringWithFormat:@"%ld 个",(long)inner];
-    if(_wheelPoolTotal<=0) [self wheelItemsWithCount:inner];
-    NSInteger total=_wheelPoolTotal;
-    if(total<=0) return [NSString stringWithFormat:@"%ld 个",(long)inner];
-    NSInteger in=MIN(total,[LCOrbitWheel balancedInnerCountForTotal:total max:inner]);
-    NSInteger outer=MIN([LCOrbitWheel outerCountForInnerCount:in],MAX(0,total-in));
-    return [NSString stringWithFormat:@"两圈 %ld + %ld = %ld 个",(long)in,(long)outer,(long)(in+outer)];
 }
 - (void)activateWheelTask:(NSDictionary *)task {
     if(![task isKindOfClass:NSDictionary.class]) return;
@@ -257,40 +151,9 @@
                          format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"半径 %.0f 点",v];}
                            hint:@"按住拖动，屏幕上会显示真实大小的转盘；松手后停 1.5 秒消失"];
 }
-// 1.2.2: how far the arc opens on both sides of the bead. The dashed ring and
-// the yellow strip always follow the full setting, so the drag always shows
-// movement; with few icons the icons themselves only spread as far as they
-// need, exactly as before.
-- (void)settingSpreadRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"张开弧度" key:@"wheelSpreadAngle" min:30 max:120 def:76 tag:41
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"±%.0f°",v];}
-                           hint:@"按住拖动，转盘两边的弧实时开合；图标少时只张开到够放为止"];
-}
-// 1.2.2: the belly of the arc. 100% is the circular arc every version so far
-// has drawn; left of that the arc flattens toward the chord, right of it the
-// middle bulges out. The label also says the sagitta (弦高) the current
-// radius and spread add up to — the number the mock-ups annotate.
-- (void)settingBellyRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"弧的饱扁" key:@"wheelBelly" min:0.4 max:1.6 def:1.0 tag:42
-                         format:^NSString *(CGFloat v){return [self wheelBellyText:v];}
-                           hint:@"按住拖动，弧的肚子实时变胖变瘦；100% 是正圆弧"];
-}
-- (NSString *)wheelBellyText:(CGFloat)value {
-    CGFloat radius=Clamp(FloatPref(@"wheelRadius",118),90,170);
-    CGFloat spread=Clamp(FloatPref(@"wheelSpreadAngle",76),30,120)*M_PI/180.0;
-    CGFloat sagitta=value*radius*(1-cos(spread));
-    return [NSString stringWithFormat:@"%.0f%% · 弦高 %.0f 点",value*100,sagitta];
-}
 - (void)settingArcGapRow:(UIStackView *)s {
-    // 1.1.8: with the second ring on, the strip measures from the outer ring,
-    // so the value label follows the switch (the row is rebuilt on toggle).
-    BOOL secondRing=BoolPref(@"wheelSecondRing",NO);
     [self settingWheelLiveSlider:s title:@"黄弧距离" key:@"wheelArcGap" min:20 max:110 def:48 tag:43
-                         format:^NSString *(CGFloat v){
-                             return secondRing
-                                 ? [NSString stringWithFormat:@"离外圈 %.0f 点",v]
-                                 : [NSString stringWithFormat:@"离圈 %.0f 点",v];
-                         }
+                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"离圈 %.0f 点",v];}
                            hint:@"按住拖动，屏幕上的黄弧会跟着内外移动；数值越小越贴近图标"];
 }
 // Left stop = follow the ring; anything else is a fixed size in points. The
@@ -348,21 +211,15 @@
     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
     wheel.previewMode=YES;
     [self applyWheelSettingsTo:wheel];
-    wheel.outerItems=BoolPref(@"wheelSecondRing",NO) ? [self wheelOuterPoolWithInnerCount:(NSInteger)items.count] : @[];
     [wheel beginInView:host
                 center:[self wheelPreviewCenterInHost:host]
                  items:items
                 radius:Clamp(FloatPref(@"wheelRadius",118),90,170)];
 }
-// The four wheel settings beginInView does not take as parameters.
+// The two wheel settings beginInView does not take as parameters.
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel {
     wheel.homeGap=Clamp(FloatPref(@"wheelArcGap",48),20,110);
     wheel.iconSizeOverride=Clamp(FloatPref(@"wheelIconSize",0),0,64);
-    // 1.2.2: the spread slider stores degrees; the wheel works in radians.
-    // 76° is the built-in arc every version so far has drawn, so an old
-    // config with no value looks exactly as before.
-    wheel.spreadHalfAngle=Clamp(FloatPref(@"wheelSpreadAngle",76),30,120)*M_PI/180.0;
-    wheel.bellyScale=Clamp(FloatPref(@"wheelBelly",1.0),.4,1.6);
 }
 - (void)updateWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value {
     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
@@ -380,16 +237,6 @@
         [wheel setIconSizeLive:Clamp(value,0,64)];
         return;
     }
-    // 1.2.2: the spread and belly sliders re-lay the running wheel out in
-    // place, exactly like the radius one above.
-    if(slider.tag==41) {
-        [wheel setSpreadLive:Clamp(value,30,120)*M_PI/180.0];
-        return;
-    }
-    if(slider.tag==42) {
-        [wheel setBellyLive:Clamp(value,.4,1.6)];
-        return;
-    }
     // A different app count changes which icons sit on the ring, so the wheel
     // is built again; preview mode has no pop-in, so nothing flickers.
     UIWindow *host=self.settingsWindow?:self.settingsScreen.window;
@@ -397,7 +244,6 @@
     NSArray *items=[self wheelItemsWithCount:(NSInteger)value];
     if(items.count==0) return;
     [self applyWheelSettingsTo:wheel];
-    wheel.outerItems=BoolPref(@"wheelSecondRing",NO) ? [self wheelOuterPoolWithInnerCount:(NSInteger)items.count] : @[];
     [wheel beginInView:host
                 center:[self wheelPreviewCenterInHost:host]
                  items:items

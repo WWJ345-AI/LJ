@@ -156,8 +156,7 @@ void FMRememberOpenedApp(NSDictionary *app) {
     if(!key.length || [key isEqualToString:@"ui"] || [key isEqualToString:@"builtin/SideStore"]) return;
     // 始终记录最后活跃的应用标识，供“启动自动打开上次应用”功能使用
     SetPref(@"lastActiveAppKey",key);
-    // 1.1.8: the recency list is written unconditionally — the wheel's fallback
-    // queue reads it. The 「最近打开的 App 置顶」 switch now only sorts the list.
+    if(!BoolPref(@"recentAppsFirst",NO)) return;
     id stored=[HostDefaults() objectForKey:Pref(@"recentOpenedAppKeys")];
     NSArray *previous=[stored isKindOfClass:NSArray.class]?stored:@[];
     if([previous.firstObject isEqualToString:key]) return;

@@ -15,9 +15,6 @@ FOUNDATION_EXPORT NSString *const LCOrbitMultitaskConfigurationChangedNotificati
 + (BOOL)setUseSystemMenu:(BOOL)system error:(NSError * _Nullable * _Nullable)error;
 + (BOOL)usesAdaptiveSwitcher;
 + (BOOL)setUseAdaptiveSwitcher:(BOOL)enabled error:(NSError * _Nullable * _Nullable)error;
-// 1.2.0：设置页的「自适应」已去掉。老配置里 taskSwitcherMode 存着 2 的，改成 0（系统 LC）。
-// 返回 YES 表示这次真的改了。只在没迁移过的时候写一次盘，平时就是一次读。
-+ (BOOL)migrateLegacyAdaptiveSwitcher;
 // 0 = iPhone cards, 1 = iPad layout. The latter uses native system windows
 // when available, and the LC grid on hosts with a single system scene.
 + (NSInteger)taskSwitcherPresentation;

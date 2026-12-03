@@ -159,8 +159,6 @@
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         UIUserInterfaceStyle skin=FMMenuOverride();
         FMManager *mgr=[FMManager shared];
-        // 1.2.0：备份里可能带着老的「自适应」（taskSwitcherMode=2），恢复后同样迁到「系统（LC）」。
-        if([LCOrbitMultitask migrateLegacyAdaptiveSwitcher]) FMLog(@"switch-gesture",@"restore: migrate adaptive -> lc-system");
         mgr.overlayView.overrideUserInterfaceStyle=skin;
         if(mgr.settingsWindow) mgr.settingsWindow.overrideUserInterfaceStyle=skin;
         [mgr refreshUI];
@@ -186,19 +184,6 @@
 - (void)openDiagnostics {
     FMSettingsSectionController *detail=[[FMSettingsSectionController alloc] initWithSection:@"diagnostics"];
     [self.navigationController pushViewController:detail animated:YES];
-}
-// 1.2.0：把「插件管理中心」加回来，接现有的共享插件页（查看 / 启停 / 共享）。
-// 每应用添加留到下一版；页里「按 App 分配插件」那一行还是原有的。
-- (void)openSharedTweaks {
-    LCOrbitSharedTweaksViewController *manager=
-        [[LCOrbitSharedTweaksViewController alloc]
-            initWithBackground:FMThemeColor(FMColorBackground)
-            surface:FMThemeColor(FMColorSurface)
-            text:FMThemeColor(FMColorText)
-            secondary:FMThemeColor(FMColorSecondary)
-            accent:FMAccent()];
-    [self.navigationController pushViewController:manager animated:YES];
-    FMLog(@"settings-open",@"plugin-center");
 }
 - (void)rebuild {
     if(!self.isViewLoaded || !self.contentScroll) return;
@@ -246,16 +231,9 @@
                            badgeColor:[UIColor colorWithRed:175/255.0 green:82/255.0 blue:222/255.0 alpha:1.0]
                                action:@selector(openDiagnostics)];
     [logs.heightAnchor constraintEqualToConstant:60].active=YES;
-    // 1.2.0：插件管理中心回到「管理与支持」。游客里也显示这一行：进去会说明只能在 LC 主界面操作。
-    UIControl *plugins=[self navigationRow:@"插件管理中心" subtitle:@"查看、启停与共享插件"
-                               symbol:@"puzzlepiece.extension.fill"
-                           badgeColor:[UIColor colorWithRed:88/255.0 green:86/255.0 blue:214/255.0 alpha:1.0]
-                               action:@selector(openSharedTweaks)];
-    [plugins.heightAnchor constraintEqualToConstant:60].active=YES;
     NSMutableArray<UIView *> *mgmtRows=[NSMutableArray array];
     if(apps) [mgmtRows addObject:apps];
     if(compatibility) [mgmtRows addObject:compatibility];
-    if(plugins) [mgmtRows addObject:plugins];
     if(logs) [mgmtRows addObject:logs];
     UIView *mgmtCard=FMCreateGroupedCard(mgmtRows,58);
     if(mgmtCard) [stack addArrangedSubview:mgmtCard];

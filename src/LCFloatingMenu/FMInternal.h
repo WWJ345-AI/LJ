@@ -138,11 +138,6 @@
                         format:(NSString *(^)(CGFloat))format hint:(NSString *)hintText;
 - (void)settingArcGapRow:(UIStackView *)s;
 - (void)settingIconSizeRow:(UIStackView *)s;
-// 1.2.2: the two new wheel rows — how far the arc opens on both sides, and
-// how plump the arc's belly is (1.0 = the circular arc of every older build).
-- (void)settingSpreadRow:(UIStackView *)s;
-- (void)settingBellyRow:(UIStackView *)s;
-- (NSString *)wheelBellyText:(CGFloat)value;
 - (NSString *)wheelIconSizeText:(CGFloat)value;
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel;
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag;
@@ -155,10 +150,6 @@
 - (void)updateWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
 - (CGPoint)wheelPreviewCenterInHost:(UIView *)host;
 - (NSArray *)wheelItemsWithCount:(NSInteger)want;
-- (NSArray *)wheelOuterPoolWithInnerCount:(NSInteger)want;
-// 1.1.10: the "转盘应用数" label — with the second ring on it names the split
-// the wheel would build now ("两圈 4 + 4 = 8 个"), otherwise "N 个".
-- (NSString *)wheelCountTextForInner:(NSInteger)inner;
 @end
 
 // ---------------------------------------------------------------------------
@@ -201,15 +192,6 @@
     CFTimeInterval _holdDownAt, _holdBuzzAt;
     BOOL _wheelActive;
     NSArray *_wheelItems;
-    // 1.1.8: the second ring's items (the pool the inner ring did not take).
-    NSArray *_wheelOuterItems;
-    // 1.1.8: the candidate pool wheelItemsWithCount: just scanned (icons
-    // included), handed to wheelOuterPoolWithInnerCount: so the disk is read
-    // once per wheel; cleared as soon as it is taken.
-    NSDictionary *_wheelCandidatePool;
-    // 1.1.10: running + idle apps from the last wheel pool scan; the settings
-    // label reads it to show the two-ring split without scanning again.
-    NSInteger _wheelPoolTotal;
     // The live wheel on the settings page: how many slider thumbs are down and
     // which hide request is the current one, so an old request cannot dismiss
     // a preview a newer touch has just brought back.
@@ -256,14 +238,6 @@
     NSInteger _scrubIndex;
     BOOL _scrubActive,_scrubCancelling;
     BOOL _hiddenAppsExpanded;
-    // 侧滑轮盘（1.2.0）：边上那个小热区、它建立时的画布尺寸，以及这次拖动的意图
-    // （0 还没定、1 往里拉展开、2 按住拖动挪位置）。
-    UIView *_edgeWheelHandle;
-    CGSize _edgeWheelBuiltSize;
-    CGPoint _edgeWheelStartCenter;
-    NSInteger _edgeWheelIntent;
-    NSInteger _edgeWheelPreviewTouches;     // 设置页有几根手指按在轮盘滑杆上
-    NSUInteger _edgeWheelPreviewGeneration; // 预览的第几代，延迟消失时用来防串
 }
 
 // ---- 分类实现的方法声明（拆分前都在同一个 @implementation 里，跨分类调用需要可见声明） ----
@@ -430,9 +404,8 @@
 - (void)managePage:(UIStackView*)stack;
 - (void)guestTopInsetModeChanged:(UISegmentedControl *)control;
 - (void)perAppPage:(UIStackView*)s;
-// 1.2.0：「切换手势」三选一（系统 LC / 微珠 / 侧滑轮盘），替代原「多任务切换模式」分段。
-- (void)switchGestureRow:(UIStackView *)s;
-- (void)switchGestureChanged:(UISegmentedControl *)segment;
+- (void)multitaskModeChanged:(UISegmentedControl *)control;
+- (void)multitaskPresentationChanged:(UISegmentedControl *)control;
 - (void)switchChanged:(UISwitch*)sw;
 - (void)sliderChanged:(UISlider*)slider;
 - (void)exportLogs;
@@ -450,28 +423,6 @@
 - (BOOL)usesAdaptiveDrawer;
 - (BOOL)presentAdaptiveDrawer;
 - (void)goHome;
-// 侧滑轮盘
-- (BOOL)edgeWheelModeEnabled;
-- (void)drawEdgeWheelHandle;
-- (void)teardownEdgeWheel;
-- (void)edgeWheelPan:(UIPanGestureRecognizer *)g;
-- (void)edgeWheelHold:(UILongPressGestureRecognizer *)g;
-- (NSArray *)edgeWheelItemsWithConfig:(FMEdgeWheelConfig)config;
-- (NSArray *)edgeWheelBackdropTasks;
-- (void)edgeWheelRebuild;
-- (void)edgeWheelRefreshLive;
-- (void)edgeWheelSettingsRows:(UIStackView *)s;
-// 1.2.1：弧后预览固定卡片堆叠，「后台显示形式」那行开关拆掉了（edgeWheelBackdropRow / edgeWheelBackdropChanged 已删）。
-- (NSString *)edgeWheelFlatText:(CGFloat)value;
-- (NSString *)edgeWheelIconText:(CGFloat)value;
-- (NSString *)edgeWheelCountText:(NSInteger)inner;
-- (void)attachEdgeWheelPreviewToSlider:(UISlider *)slider;
-- (void)showEdgeWheelPreview;
-- (void)updateEdgeWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
-- (void)hideEdgeWheelPreview;
-- (NSInteger)switchGestureIndex;
-// 转盘的候选池（后台在跑的 + 能启动的），侧滑轮盘的条目也从这里拿。
-- (NSDictionary *)wheelCandidates;
 - (void)closeApp:(NSDictionary *)app sender:(UIControl *)sender collapse:(BOOL)collapse;
 - (void)closeTaskFromButton:(UIControl *)sender;
 - (void)closePictureInPicture;

@@ -62,8 +62,6 @@
     self.left=BoolPref(@"onLeft",NO);
     self.page=@"apps";
     self.apps=InstalledAppsCached();
-    // 1.2.0：设置页去掉了「自适应」。老配置里存着自适应的，装上来就迁到「系统（LC）」。
-    if([LCOrbitMultitask migrateLegacyAdaptiveSwitcher]) FMLog(@"switch-gesture",@"migrate adaptive -> lc-system");
     [self rememberCurrentApp];
     if(!self.screenTouchObserver) {
         __weak typeof(self) weakSelf=self;
@@ -157,30 +155,14 @@
     if(_isPanning) return;
     if(self.settingsWindow) { [self updateSettingsContent]; return; }
     BOOL visible=[LCOrbitMultitask shouldShowFloatingMenu];
-    // 1.2.0：选了轮盘、多任务却还停在「系统菜单」→ LC 把悬浮层整个藏掉，本体里既没微珠也没小弧、连设置都进不去。
-    // 老配置（1.1.13 的「轮盘 + 系统菜单」）或游客里改过手势都会这样，这里兜底切回微珠菜单。
-    if(!visible && FMHostUI() && [self edgeWheelModeEnabled] && [LCOrbitMultitask isEnabled] && [LCOrbitMultitask usesSystemMenu]) {
-        if([LCOrbitMultitask setUseSystemMenu:NO error:nil]) {
-            FMLog(@"switch-gesture",@"edge-wheel + system-menu -> bead-menu");
-            visible=[LCOrbitMultitask shouldShowFloatingMenu];
-        }
-    }
     [self.orbitContext.overlays setModule:@"FloatingMenu" visible:visible];
     if(!visible) {
         self.isOpen=NO;
         [self removePanel];
         [self.orb removeFromSuperview];self.orb=nil;
         [self removeEdgeHotspot];
-        [self teardownEdgeWheel];
         return;
     }
-    // 1.1.11 / 1.2.0：「切换手势」选了侧滑轮盘，微珠和边缘热区都不出现，屏幕上只剩边上那段小弧。
-    // 轮盘拉不拉得出只看这一个开关，和多任务开没开无关。
-    if([self edgeWheelModeEnabled]) {
-        [self drawEdgeWheelHandle];
-        return;
-    }
-    [self teardownEdgeWheel];
     // Parked: the bead is off screen on purpose (landscape, or the manual
     // switch). A transparent strip on the edge brings it back on one tap.
     BOOL landscape=CGRectGetWidth(self.window.bounds)>CGRectGetHeight(self.window.bounds);
