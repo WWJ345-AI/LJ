@@ -208,10 +208,9 @@
         [self spacer:s size:14];
         [self section:@"悬浮控件" sub:nil in:s];
         UIView *hideLand=[self switchRowWithTitle:@"横屏时自动隐藏" key:@"hideOrbLandscape" defaultValue:YES tag:36];
-        UIView *hideNow=[self switchRowWithTitle:@"隐藏微珠" key:@"orbHidden" defaultValue:NO tag:37];
-        UIView *hideCard=FMCreateGroupedCard(@[hideLand,hideNow],16);
+        UIView *hideCard=FMCreateGroupedCard(@[hideLand],16);
         if(hideCard) [s addArrangedSubview:hideCard];
-        [self note:@"隐藏后点屏幕右边缘中间那一条（看不见），微珠立刻回来；转回竖屏也会自动恢复。" in:s];
+        [self note:@"横屏时隐藏悬浮控件（微珠/侧滑轮盘的把手），点屏幕边缘中间那一条（看不见）或转回竖屏恢复。「隐藏微珠」开关已由侧滑轮盘的「停手自动淡化」取代。" in:s];
         [self spacer:s size:10];
         [self settingHapticSlider:s];
         [self spacer:s size:14];
@@ -351,6 +350,22 @@
         [legendRows addObject:[self gestureLegendRow:item[0] title:item[1] detail:item[2]]];
     UIView *legendCard=FMCreateGroupedCard(legendRows,16);
     if(legendCard) [s addArrangedSubview:legendCard];
+    // v1.3.1: 把手自己的样式：凸出宽度/长度/透明度独立可调（默认长度 56，比
+    // 微珠短）；「隐藏微珠」那套换成停手自动淡化——停手多久淡、淡到多透可调。
+    [self section:@"把手样式" sub:nil in:s];
+    [self settingValueSlider:s title:@"凸出宽度" key:@"edgeHandleReach" min:14 max:34 def:22 tag:55
+                        format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}];
+    [self settingValueSlider:s title:@"长度" key:@"edgeHandleLength" min:40 max:120 def:56 tag:56
+                        format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}];
+    [self settingValueSlider:s title:@"透明度" key:@"edgeHandleAlpha" min:0.20 max:1.00 def:0.50 tag:57
+                        format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}];
+    [self settingSwitch:s title:@"停手自动淡化" key:@"edgeHandleAutoFade" defaultValue:YES tag:58];
+    if(BoolPref(@"edgeHandleAutoFade",YES)) {
+        [self settingValueSlider:s title:@"停手多久淡化" key:@"edgeHandleFadeDelay" min:3 max:30 def:8 tag:59
+                            format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 秒",v];}];
+        [self settingValueSlider:s title:@"淡化后的透明度" key:@"edgeHandleFadedAlpha" min:0 max:0.60 def:0.30 tag:60
+                            format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}];
+    }
     [self settingSwitch:s title:@"向内拉直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
     // 1.1.5: how long the bead must be held before the buzz, and before a release
     // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
@@ -496,6 +511,10 @@
     if(tag==42) return [self wheelBulgeText:value];
     if(tag==43) return [NSString stringWithFormat:@"离圈 %.0f 点",value];
     if(tag==44) return [self wheelIconSizeText:value];
+    // v1.3.1: 把手样式 + 停手自动淡化。
+    if(tag==55||tag==56) return [NSString stringWithFormat:@"%.0f 点",value];
+    if(tag==57||tag==60) return [NSString stringWithFormat:@"%.0f%%",value*100];
+    if(tag==59) return [NSString stringWithFormat:@"%.0f 秒",value];
     if(tag==39) return [NSString stringWithFormat:@"%.0f 个",value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     return [NSString stringWithFormat:@"%.0f 点",value];
@@ -507,6 +526,12 @@
     if(tag==42) return @"wheelBulge";
     if(tag==43) return @"wheelArcGap";
     if(tag==44) return @"wheelIconSize";
+    // v1.3.1: 把手样式 + 停手自动淡化。
+    if(tag==55) return @"edgeHandleReach";
+    if(tag==56) return @"edgeHandleLength";
+    if(tag==57) return @"edgeHandleAlpha";
+    if(tag==59) return @"edgeHandleFadeDelay";
+    if(tag==60) return @"edgeHandleFadedAlpha";
     if(tag==29) return @"keepAliveMinutes";
     if(tag==46) return @"holdOpenSeconds";
     return nil;
@@ -515,9 +540,12 @@
     NSString *key=[self valueSliderKeyForTag:slider.tag];
     if(!key) return;
     // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
-    // step in 5; the others stay whole points.
+    // step in 5; v1.3: the wheel's belly steps in 0.05; v1.3.1: the handle's
+    // alpha sliders step in 5%; the others stay whole points.
     CGFloat value=slider.tag==46 ? round(slider.value*20)/20
-               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value));
+               :(slider.tag==42 ? round(slider.value*20)/20
+               :(slider.tag==57||slider.tag==60 ? round(slider.value*20)/20
+               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value))));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];
@@ -538,6 +566,9 @@
     }
     SetPref(key,@(value));
     if(slider.tag==29) [[LCOrbitKeepAlive shared] refreshConfiguration];
+    // v1.3.1: 把手样式变了——拆掉旧的，下次 draw 按新样式重建（设置页盖着屏幕，
+    // 现在重建看不见，关掉设置页自然生效）。
+    if(slider.tag==55||slider.tag==56||slider.tag==57) [self teardownEdgeHandle];
     FMLog(@"gesture-setting",[NSString stringWithFormat:(slider.tag==46?@"%@=%.2f":@"%@=%.1f"),key,value]);
 }
 - (void)note:(NSString *)text in:(UIStackView *)stack {
@@ -1007,8 +1038,8 @@
         case 41:key=@"audioGuardEnabled";break;
         case 42:key=@"audioSceneGuardEnabled";break;
         case 36:key=@"hideOrbLandscape";break;
-        case 37:key=@"orbHidden";break;
         case 45:key=@"wheelDirectHome";break;
+        case 58:key=@"edgeHandleAutoFade";break;
         case 4:key=AppPref();break;
         default:return;
     }
@@ -1020,7 +1051,12 @@
         // in place (scroll position is kept) so the row appears or leaves now.
         [self updateSettingsContent];
     }
-    if(sw.tag==36||sw.tag==37) [self draw];
+    if(sw.tag==36) [self draw];
+    if(sw.tag==58) {
+        FMLog(@"edge-wheel",sw.isOn?@"auto-fade on":@"auto-fade off");
+        // 停手多久/淡化透明度两行只在开关开着时存在：原地重建页面。
+        [self updateSettingsContent];
+    }
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
     if(sw.tag==24) {
         FMLog(@"lock-ban-right-landscape",sw.isOn?@"on":@"off");

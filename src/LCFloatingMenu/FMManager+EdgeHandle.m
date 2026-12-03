@@ -42,14 +42,21 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     return CGPointMake(x,y);
 }
 
-// 把手的可视层：就是微珠的样子——drawOrb 那套画法原样搬来（边缘光、玻璃、
-// 缺口轮廓、胶囊渐变、主题色投影、描边），尺寸直接读微珠自己的样式设置。
-// FMApplySideNotch 内部按微珠设置取形，玻璃框架=轮廓框架（微珠同款、天然
-// 收紧），蒙版自带 frame——黑块/矩形那两个坑都不存在。
+// 把手的可视层：就是微珠的样子——同一套画法（边缘光、玻璃、缺口轮廓、胶囊渐变、
+// 主题色投影、描边）。尺寸和透明度是把手自己的设置（凸出宽度/长度/透明度三根
+// 滑杆，默认长度 56 比微珠短）；圆角曲线等家族细节仍跟微珠的样式设置走。
+// FMApplySideNotch 按传入的玻璃框架取形（框架=轮廓框架，微珠同款、天然收紧），
+// 蒙版自带 frame——黑块/矩形那两个坑都不存在。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
-    // 微珠自己的规格（侧边栏的凸出宽度/长度/圆角那些）。
-    FMHandleMetrics m=FMOrbHandleMetrics(FMOrbHandleIsCapsule());
+    // 把手自己的规格：凸出宽度/长度可调；软硬/圆角跟微珠设置。
+    FMHandleMetrics m=FMHandleMetricsFor(Clamp(FloatPref(@"edgeHandleReach",22),14,34),
+                                         Clamp(FloatPref(@"edgeHandleLength",56),40,120),
+                                         FMOrbStyleValue(@"orbSoftness"),
+                                         FMOrbHandleIsCapsule(),
+                                         FMOrbStyleValue(@"orbCapsuleCorner"));
     CGSize size=FMHandleFrameSize(m);
+    // 透明度：微珠浓度 × 这个系数（默认 50% = 比微珠清透一半）。
+    CGFloat alpha=Clamp(FloatPref(@"edgeHandleAlpha",.5),.2,1);
     // 贴墙摆：左边贴热区左缘，右边贴热区右缘，垂直居中。
     CGRect f=CGRectMake(left?0:hit.bounds.size.width-size.width,
                         (hit.bounds.size.height-size.height)*.5,
@@ -70,25 +77,24 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     glass.tag=9402;
     glass.userInteractionEnabled=NO;
     FMApplySideNotch(glass,body.layer,left,YES,YES);
-    // 表面高光 + 胶囊主体：微珠同款结构，透明度减半——把手比微珠更清透。
-    // （FMAddOrbCapsule 里的数值是微珠的，这里照它的几何、用一半的浓度。）
+    // 表面高光 + 胶囊主体：微珠同款结构，浓度 = 微珠 × 透明度滑杆（默认 50%）。
     CAGradientLayer *surface=[CAGradientLayer layer];
     surface.frame=glass.bounds;
-    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.05].CGColor,
-                     (id)[UIColor.whiteColor colorWithAlphaComponent:.015].CGColor,
-                     (id)[UIColor.whiteColor colorWithAlphaComponent:.06].CGColor];
+    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.08*alpha].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.02*alpha].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.10*alpha].CGColor];
     surface.locations=@[@0,@.48,@1];
     surface.startPoint=CGPointMake(0,0);surface.endPoint=CGPointMake(1,1);
     [glass.layer addSublayer:surface];
     CAGradientLayer *capsule=[CAGradientLayer layer];
     capsule.frame=CGRectMake(0,(body.bounds.size.height-size.height)*.5,
                              m.reach,size.height);
-    capsule.colors=FMMenuDark()?@[(id)[UIColor.whiteColor colorWithAlphaComponent:.13].CGColor,
-                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.05].CGColor,
-                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.10].CGColor]:
-                                 @[(id)[UIColor.blackColor colorWithAlphaComponent:.09].CGColor,
-                                  (id)[UIColor.blackColor colorWithAlphaComponent:.04].CGColor,
-                                  (id)[UIColor.blackColor colorWithAlphaComponent:.07].CGColor];
+    capsule.colors=FMMenuDark()?@[(id)[UIColor.whiteColor colorWithAlphaComponent:.24*alpha].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.09*alpha].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.18*alpha].CGColor]:
+                                 @[(id)[UIColor.blackColor colorWithAlphaComponent:.16*alpha].CGColor,
+                                  (id)[UIColor.blackColor colorWithAlphaComponent:.07*alpha].CGColor,
+                                  (id)[UIColor.blackColor colorWithAlphaComponent:.12*alpha].CGColor];
     capsule.locations=@[@0,@.52,@1];
     capsule.startPoint=CGPointMake(left?1:0,0);capsule.endPoint=CGPointMake(left?0:1,1);
     capsule.cornerCurve=kCACornerCurveCircular;
@@ -158,6 +164,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     [hit addGestureRecognizer:hold];
     [host addSubview:hit];
     _edgeHandleHandle=hit;
+    // 建好了就按设定的秒数排淡化。
+    [self edgeHandleScheduleFade];
     FMLog(@"edge-wheel",@"handle-ready");
 }
 
@@ -166,6 +174,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     _edgeHandleHandle=nil;
     _edgeHandleBuiltSize=CGSizeZero;
     _edgeHandleIntent=0;
+    _edgeHandleFaded=NO;
+    [self edgeHandleCancelFade];
     [self cancelWheel];
 }
 
@@ -185,6 +195,9 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
             _edgeHandleStartCenter=handle.center;
             _edgeHandleIntent=0;
             _edgeHandlePulledInward=0;
+            // 碰到把手就取消淡化并唤醒。
+            [self edgeHandleCancelFade];
+            [self edgeHandleWake];
             // 按下轻放大：告诉手指抓到了（热区大，看得见的胶囊不一定在指下）。
             handle.transform=CGAffineTransformMakeScale(1.08,1.08);
             break;
@@ -243,6 +256,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
                     completion:nil];
             }
             _edgeHandleIntent=0;
+            // 停手了：按设定的秒数重新排淡化。
+            [self edgeHandleScheduleFade];
             break;
         }
         default:
@@ -254,6 +269,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     if(g.state!=UIGestureRecognizerStateBegan) return;
     // 正在拉转盘或挪把手的按住不算——那是手势，不是设置入口。
     if(_edgeHandleIntent!=0 || _wheelActive) return;
+    [self edgeHandleCancelFade];
+    [self edgeHandleWake];
     FMHaptic(UIImpactFeedbackStyleHeavy,.9);
     FMLog(@"edge-wheel",@"hold-open");
     [self openSettingsPresented];
@@ -264,8 +281,50 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
 // 抽屉。正在拉转盘时的零星轻点忽略。
 - (void)edgeHandleTapped:(UITapGestureRecognizer *)g {
     if(_edgeHandleIntent!=0 || _wheelActive) return;
+    [self edgeHandleCancelFade];
+    [self edgeHandleWake];
     FMLog(@"edge-wheel",@"tap-menu");
     [self toggleMenu:NO];
+    [self edgeHandleScheduleFade];
+}
+
+// ---------------------------------------------------------------------------
+// v1.3.1: 停手自动淡化——「隐藏微珠」开关的替代品。停手（没有手势、转盘
+// 收起）超过设定秒数后淡到设定透明度；任何屏幕触摸或碰到把手就唤醒重来。
+// 淡到的透明度下限 3%：低于 1% 系统会把视图从命中测试里剔除，把手就点不到了。
+
+- (void)edgeHandleScheduleFade {
+    [self edgeHandleCancelFade];
+    if(!BoolPref(@"edgeHandleAutoFade",YES)) return;
+    if(!_edgeHandleHandle || _edgeHandleIntent!=0 || _wheelActive) return;
+    __weak typeof(self) weakSelf=self;
+    _edgeHandleFadeTimer=[NSTimer scheduledTimerWithTimeInterval:Clamp(FloatPref(@"edgeHandleFadeDelay",8),3,30)
+                                                        repeats:NO
+                                                          block:^(NSTimer *t){ [weakSelf edgeHandleFade]; }];
+}
+- (void)edgeHandleCancelFade {
+    [_edgeHandleFadeTimer invalidate];
+    _edgeHandleFadeTimer=nil;
+}
+- (void)edgeHandleFade {
+    if(!_edgeHandleHandle || _edgeHandleFaded || _edgeHandleIntent!=0 || _wheelActive) return;
+    _edgeHandleFaded=YES;
+    CGFloat faded=MAX(.03,Clamp(FloatPref(@"edgeHandleFadedAlpha",.3),0,.6));
+    UIView *handle=_edgeHandleHandle;
+    [UIView animateWithDuration:.45 delay:0
+                        options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ handle.alpha=faded; }
+                     completion:nil];
+    FMLog(@"edge-wheel",@"fade");
+}
+- (void)edgeHandleWake {
+    if(!_edgeHandleHandle || !_edgeHandleFaded) return;
+    _edgeHandleFaded=NO;
+    UIView *handle=_edgeHandleHandle;
+    [UIView animateWithDuration:.20 delay:0
+                        options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ handle.alpha=1; }
+                     completion:nil];
 }
 
 @end

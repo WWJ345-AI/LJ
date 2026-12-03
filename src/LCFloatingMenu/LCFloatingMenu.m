@@ -164,26 +164,29 @@
         [self teardownEdgeHandle];
         return;
     }
-    // v1.3.1: 切换手势三选一——侧滑轮盘模式微珠退场，屏幕上只有边缘把手。
-    if([self switchGestureIndex]==2) {
-        [self drawEdgeHandle];
-        return;
-    }
-    [self teardownEdgeHandle];
+    // v1.3.1: 切换手势三选一——侧滑轮盘模式微珠退场，屏幕上只有边缘把手；
+    // 横屏自动隐藏对它同样生效（走下面的 parked 分支，边缘热区/转回竖屏恢复）。
+    BOOL handleMode=([self switchGestureIndex]==2);
     // Parked: the bead is off screen on purpose (landscape, or the manual
     // switch). A transparent strip on the edge brings it back on one tap.
     BOOL landscape=CGRectGetWidth(self.window.bounds)>CGRectGetHeight(self.window.bounds);
     if(!landscape) _orbPokedInLandscape=NO;
-    BOOL parked=BoolPref(@"orbHidden",NO) ||
+    BOOL parked=(!handleMode && BoolPref(@"orbHidden",NO)) ||
         (landscape && BoolPref(@"hideOrbLandscape",YES) && !_orbPokedInLandscape);
     if(parked) {
         self.isOpen=NO;
         [self removePanel];
         [self.orb removeFromSuperview];self.orb=nil;
+        [self teardownEdgeHandle];
         [self installEdgeHotspot];
         return;
     }
     [self removeEdgeHotspot];
+    if(handleMode) {
+        [self drawEdgeHandle];
+        return;
+    }
+    [self teardownEdgeHandle];
     if(self.isOpen && [self.page isEqualToString:@"apps"] && [self usesAdaptiveDrawer]) {
         [self presentAdaptiveDrawer];
         return;

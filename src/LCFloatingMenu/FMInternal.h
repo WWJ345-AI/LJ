@@ -205,6 +205,9 @@
     NSInteger _edgeHandleIntent;
     CGPoint _edgeHandleStartCenter;
     CGFloat _edgeHandlePulledInward;
+    // v1.3.1: 停手自动淡化的计时器和当前状态（「隐藏微珠」的替代品）。
+    NSTimer *_edgeHandleFadeTimer;
+    BOOL _edgeHandleFaded;
     // The live wheel on the settings page: how many slider thumbs are down and
     // which hide request is the current one, so an old request cannot dismiss
     // a preview a newer touch has just brought back.
@@ -416,6 +419,11 @@
 - (void)edgeHandlePan:(UIPanGestureRecognizer *)g;
 - (void)edgeHandleHold:(UILongPressGestureRecognizer *)g;
 - (void)edgeHandleTapped:(UITapGestureRecognizer *)g;
+// v1.3.1: 停手自动淡化（「隐藏微珠」的替代品）。
+- (void)edgeHandleScheduleFade;
+- (void)edgeHandleCancelFade;
+- (void)edgeHandleFade;
+- (void)edgeHandleWake;
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag;
 - (void)settingSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(float)min max:(float)max def:(float)def tag:(NSInteger)tag;
 - (void)settingValueSlider:(UIStackView*)s title:(NSString*)title key:(NSString*)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format;

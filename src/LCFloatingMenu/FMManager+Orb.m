@@ -175,7 +175,14 @@
     // must never start the press clock: the settings page, the panel and every
     // tap elsewhere on screen raise this notification too, and treating those as
     // a hold made the bead buzz over and over while the settings page was open.
-    if(!self.orb) return;
+    // v1.3.1: 侧滑轮盘模式下 orb 不存在——任何触摸唤醒淡化中的把手并重排计时。
+    if(!self.orb) {
+        if(self.settingsScreen || self.settingsWindow || self.isOpen) return;
+        [self edgeHandleCancelFade];
+        [self edgeHandleWake];
+        [self edgeHandleScheduleFade];
+        return;
+    }
     if(self.settingsScreen || self.settingsWindow || self.isOpen || _morphActive) return;
     [self cancelOrbFade];
     BOOL wasFaded = self.orbFaded || self.orb.alpha < (self.orbNormalAlpha?:0.72) - 0.05;
