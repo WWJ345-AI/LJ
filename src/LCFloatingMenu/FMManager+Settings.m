@@ -167,8 +167,9 @@
         [self section:@"日间与夜间" sub:FMHostUI()?@"仅调整悬浮菜单，不影响 LC 主界面。":@"仅调整悬浮菜单，不影响 Guest App。" in:s];
         [self appearanceModeControl:s];
         [self spacer:s size:14];
-        [self section:@"显示方式" sub:nil in:s];
-        [self addRow:FMSettingsNavigationRow(@"侧边栏",@"微珠形态、展开栏布局、透明度与回弹动画",nil,nil,self,@selector(openDock)) height:60 to:s];
+        // v1.3.1: 切换手势跟在日间与夜间后面——它是这个模块的第一决定（谁负责
+        // 切换），侧边栏（微珠形态那些）也收进了微珠模式里，选了微珠才有。
+        [self gestureSettingsInStack:s];
         [self spacer:s size:16];
         [self diyPage:s];
     } else if([category isEqualToString:@"behavior"]) {
@@ -222,12 +223,7 @@
         UIView *sw6=[self switchRowWithTitle:@"显示重启按钮" key:@"showRestart" defaultValue:YES tag:3];
         UIView *appCard=FMCreateGroupedCard(@[sw4,sw7,sw5,sw6],16);
         if(appCard) [s addArrangedSubview:appCard];
-        // Gesture tuning lives on the same page as the rest of the interaction
-        // switches: the old embedded settings sheet carried it, but the navigation
-        // settings page only rendered appearance and behaviour, so these rows were
-        // unreachable.
-        [self spacer:s size:14];
-        [self gestureSettingsInStack:s];
+        // v1.3.1: 手势整组搬到外观分节（日间与夜间下面）了，行为页不再重复。
     } else if([category isEqualToString:@"compatibility"]) {
         [self compatibilityPage:s];
     } else if([category isEqualToString:@"apps"]) {
@@ -334,6 +330,10 @@
         if(legendCard) [s addArrangedSubview:legendCard];
         [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
                              format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
+        // v1.3.1: 侧边栏调的就是微珠（形态/展开栏/透明度/回弹），所以只有选了
+        // 微珠才有这个入口；别的模式下微珠不在，调它没有意义。
+        [self spacer:s size:10];
+        [self addRow:FMSettingsNavigationRow(@"侧边栏",@"微珠形态、展开栏布局、透明度与回弹动画",nil,nil,self,@selector(openDock)) height:60 to:s];
         return;
     }
     // 侧滑轮盘：屏幕边上的胶囊把手，转盘从把手位置长出来。
@@ -553,9 +553,7 @@
 - (void)settingsPage:(UIStackView*)s {
     // The page is being rebuilt: a wheel left over from a slider is stale.
     [self hideWheelPreview];
-    [self section:@"显示布局" sub:nil in:s];
-    [self addRow:FMSettingsNavigationRow(@"侧边栏",@"微珠形态、展开栏布局、透明度与回弹动画",nil,nil,self,@selector(openDock)) height:60 to:s];
-    [self spacer:s size:8];
+    // v1.3.1: 侧边栏入口跟着微珠模式走（gestureSettingsInStack 里），这里不再单放。
     [self section:@"基础交互" sub:nil in:s];
     [self settingSwitch:s title:@"最近打开的 App 置顶"
                  key:@"recentAppsFirst" defaultValue:NO tag:20];
