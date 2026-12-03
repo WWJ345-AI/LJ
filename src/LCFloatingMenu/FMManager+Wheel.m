@@ -257,6 +257,30 @@
                          format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"半径 %.0f 点",v];}
                            hint:@"按住拖动，屏幕上会显示真实大小的转盘；松手后停 1.5 秒消失"];
 }
+// 1.2.2: how far the arc opens on both sides of the bead. The dashed ring and
+// the yellow strip always follow the full setting, so the drag always shows
+// movement; with few icons the icons themselves only spread as far as they
+// need, exactly as before.
+- (void)settingSpreadRow:(UIStackView *)s {
+    [self settingWheelLiveSlider:s title:@"张开弧度" key:@"wheelSpreadAngle" min:30 max:120 def:76 tag:41
+                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"±%.0f°",v];}
+                           hint:@"按住拖动，转盘两边的弧实时开合；图标少时只张开到够放为止"];
+}
+// 1.2.2: the belly of the arc. 100% is the circular arc every version so far
+// has drawn; left of that the arc flattens toward the chord, right of it the
+// middle bulges out. The label also says the sagitta (弦高) the current
+// radius and spread add up to — the number the mock-ups annotate.
+- (void)settingBellyRow:(UIStackView *)s {
+    [self settingWheelLiveSlider:s title:@"弧的饱扁" key:@"wheelBelly" min:0.4 max:1.6 def:1.0 tag:42
+                         format:^NSString *(CGFloat v){return [self wheelBellyText:v];}
+                           hint:@"按住拖动，弧的肚子实时变胖变瘦；100% 是正圆弧"];
+}
+- (NSString *)wheelBellyText:(CGFloat)value {
+    CGFloat radius=Clamp(FloatPref(@"wheelRadius",118),90,170);
+    CGFloat spread=Clamp(FloatPref(@"wheelSpreadAngle",76),30,120)*M_PI/180.0;
+    CGFloat sagitta=value*radius*(1-cos(spread));
+    return [NSString stringWithFormat:@"%.0f%% · 弦高 %.0f 点",value*100,sagitta];
+}
 - (void)settingArcGapRow:(UIStackView *)s {
     // 1.1.8: with the second ring on, the strip measures from the outer ring,
     // so the value label follows the switch (the row is rebuilt on toggle).
@@ -330,10 +354,15 @@
                  items:items
                 radius:Clamp(FloatPref(@"wheelRadius",118),90,170)];
 }
-// The two wheel settings beginInView does not take as parameters.
+// The four wheel settings beginInView does not take as parameters.
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel {
     wheel.homeGap=Clamp(FloatPref(@"wheelArcGap",48),20,110);
     wheel.iconSizeOverride=Clamp(FloatPref(@"wheelIconSize",0),0,64);
+    // 1.2.2: the spread slider stores degrees; the wheel works in radians.
+    // 76° is the built-in arc every version so far has drawn, so an old
+    // config with no value looks exactly as before.
+    wheel.spreadHalfAngle=Clamp(FloatPref(@"wheelSpreadAngle",76),30,120)*M_PI/180.0;
+    wheel.bellyScale=Clamp(FloatPref(@"wheelBelly",1.0),.4,1.6);
 }
 - (void)updateWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value {
     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];
@@ -349,6 +378,16 @@
     }
     if(slider.tag==44) {
         [wheel setIconSizeLive:Clamp(value,0,64)];
+        return;
+    }
+    // 1.2.2: the spread and belly sliders re-lay the running wheel out in
+    // place, exactly like the radius one above.
+    if(slider.tag==41) {
+        [wheel setSpreadLive:Clamp(value,30,120)*M_PI/180.0];
+        return;
+    }
+    if(slider.tag==42) {
+        [wheel setBellyLive:Clamp(value,.4,1.6)];
         return;
     }
     // A different app count changes which icons sit on the ring, so the wheel

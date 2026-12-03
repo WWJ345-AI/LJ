@@ -366,6 +366,9 @@
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [self wheelCountTextForInner:(NSInteger)v];}];
     [self settingWheelSizeRow:s];
+    // 1.2.2: the arc's spread and belly, right after the size they shape.
+    [self settingSpreadRow:s];
+    [self settingBellyRow:s];
     [self settingIconSizeRow:s];
     [self settingArcGapRow:s];
 }
@@ -532,6 +535,10 @@
         ? [NSString stringWithFormat:@"离外圈 %.0f 点",value]
         : [NSString stringWithFormat:@"离圈 %.0f 点",value];
     if(tag==44) return [self wheelIconSizeText:value];
+    // 1.2.2: the spread shows the half angle both sides; the belly shows the
+    // scale plus the sagitta (弦高) it works out to at the current size.
+    if(tag==41) return [NSString stringWithFormat:@"±%.0f°",value];
+    if(tag==42) return [self wheelBellyText:value];
     if(tag==39) return [self wheelCountTextForInner:(NSInteger)value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     // 1.2.0：侧滑轮盘五根滑杆的数值文案。
@@ -543,6 +550,8 @@
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag {
     if(tag==39) return @"wheelItemCount";
     if(tag==40) return @"wheelRadius";
+    if(tag==41) return @"wheelSpreadAngle";
+    if(tag==42) return @"wheelBelly";
     if(tag==43) return @"wheelArcGap";
     if(tag==44) return @"wheelIconSize";
     if(tag==29) return @"keepAliveMinutes";
@@ -558,16 +567,20 @@
     NSString *key=[self valueSliderKeyForTag:slider.tag];
     if(!key) return;
     // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
-    // step in 5; 1.2.0: the edge wheel's flatness steps in 0.01; the others stay whole points.
+    // step in 5; 1.2.0: the edge wheel's flatness steps in 0.01; 1.2.2: the
+    // wheel's belly steps in 0.05; the others stay whole points.
     CGFloat value=slider.tag==46 ? round(slider.value*20)/20
                :(slider.tag==53 ? round(slider.value*100)/100
-               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value)));
+               :(slider.tag==42 ? round(slider.value*20)/20
+               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value))));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];
     // The wheel sliders are continuous: while the thumb is down only the
     // label and the live wheel follow, and the write waits for release.
-    if(slider.tag==39 || slider.tag==40 || slider.tag==43 || slider.tag==44) {
+    // 1.2.2: the spread (41) and belly (42) rows drive the same live wheel.
+    if(slider.tag==39 || slider.tag==40 || slider.tag==41 || slider.tag==42
+       || slider.tag==43 || slider.tag==44) {
         [self updateWheelPreviewForSlider:slider value:value];
         // Whether the icon size had to be cut depends on the ring and the app
         // count too, so its label is refreshed after any wheel slider moved.

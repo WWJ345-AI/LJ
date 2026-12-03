@@ -138,6 +138,11 @@
                         format:(NSString *(^)(CGFloat))format hint:(NSString *)hintText;
 - (void)settingArcGapRow:(UIStackView *)s;
 - (void)settingIconSizeRow:(UIStackView *)s;
+// 1.2.2: the two new wheel rows — how far the arc opens on both sides, and
+// how plump the arc's belly is (1.0 = the circular arc of every older build).
+- (void)settingSpreadRow:(UIStackView *)s;
+- (void)settingBellyRow:(UIStackView *)s;
+- (NSString *)wheelBellyText:(CGFloat)value;
 - (NSString *)wheelIconSizeText:(CGFloat)value;
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel;
 - (NSString *)valueSliderKeyForTag:(NSInteger)tag;
