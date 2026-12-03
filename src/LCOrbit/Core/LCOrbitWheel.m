@@ -35,6 +35,10 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 @property(nonatomic) CGPoint center;
 @property(nonatomic) CGFloat baseAngle;
 @property(nonatomic) CGFloat halfAngle;
+// v1.3: the clamped belly scale layoutInSize works with (bellyScale as set,
+// defaulted to 1 and clamped to the slider's range). The bulge axis is always
+// horizontal — baseAngle is 0 or π — so the squash is a plain x scale.
+@property(nonatomic) CGFloat belly;
 @property(nonatomic) BOOL facingLeft;
 @property(nonatomic) CGFloat iconSize;
 @property(nonatomic) NSInteger dockIndex;
@@ -103,15 +107,20 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     // The desktop strip keeps its own distance in points, whatever the ring
     // does, so the number in the settings is the number on the screen.
     self.homeGap = self.homeGap > 0 ? fmax(12, fmin(140, self.homeGap)) : kWheelHomeGap;
+    // v1.3: the belly scale, defaulted and clamped to the slider's range.
+    self.belly = self.bellyScale > 0 ? fmax(.4, fmin(1.6, self.bellyScale)) : 1.0;
     self.facingLeft = self.center.x > width * .5;
     self.baseAngle = self.facingLeft ? M_PI : 0;
     // Shrink the arc when the bead sits near the top or bottom edge, so no
     // icon ends up outside the screen. The first limit is the original feel;
     // the second is the geometric one that matters once the ring grows.
+    // v1.3: the arc opens as far as the spread setting asks (0 = the built-in
+    // ~76°); the edge shrink still applies on top of it.
+    CGFloat spread = self.spreadHalfAngle > 0 ? self.spreadHalfAngle : kWheelArcHalfAngle;
     CGFloat headroom = MIN(self.center.y, height - self.center.y);
     CGFloat available = headroom > 1 ? (headroom - 46) / MAX(headroom, 1) : 1;
-    CGFloat half = kWheelArcHalfAngle;
-    if(headroom < 240) half = MAX(.55, kWheelArcHalfAngle * MAX(.55, available));
+    CGFloat half = spread;
+    if(headroom < 240) half = MAX(.55, spread * MAX(.55, available));
     CGFloat reach = headroom - self.iconSize * .5 - 6;
     if(reach < self.radius) half = MIN(half, asin(MAX(0, reach) / MAX(self.radius, 1)));
     self.halfAngle = MAX(.55, half);
@@ -174,6 +183,20 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [CATransaction commit];
 }
 
+// v1.3: the spread and belly sliders drive the same live relayout as the
+// radius one — the geometry is recomputed and every path and icon lands where
+// beginInView would have put it, so the thumb sees the arc open and the belly
+// fill in place.
+- (void)setSpreadLive:(CGFloat)radians {
+    self.spreadHalfAngle = radians;
+    [self relayoutLive];
+}
+
+- (void)setBellyLive:(CGFloat)scale {
+    self.bellyScale = scale;
+    [self relayoutLive];
+}
+
 // A preview has no bead of its own, so a stand-in shows where the wheel grows
 // from.
 - (void)addBeadMarkerToView:(UIView *)overlay {
@@ -189,21 +212,38 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [overlay addSubview:marker];
 }
 
+// v1.3: with a belly scale other than 1 the ring is an ellipse arc — the
+// circular arc squashed along the (always horizontal) bulge axis around the
+// bead, which is exactly where the squashed icons sit.
 - (UIBezierPath *)ringPath {
-    return [UIBezierPath bezierPathWithArcCenter:self.center
-                                           radius:self.radius
-                                       startAngle:self.baseAngle - self.halfAngle
-                                         endAngle:self.baseAngle + self.halfAngle
-                                        clockwise:self.facingLeft];
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:self.center
+                                                         radius:self.radius
+                                                     startAngle:self.baseAngle - self.halfAngle
+                                                       endAngle:self.baseAngle + self.halfAngle
+                                                      clockwise:self.facingLeft];
+    if(self.belly != 1) {
+        CGAffineTransform squash = CGAffineTransformMake(self.belly, 0, 0, 1,
+                                                          self.center.x * (1 - self.belly), 0);
+        [path applyTransform:squash];
+    }
+    return path;
 }
 
 - (UIBezierPath *)tierArcPathAtRadius:(CGFloat)r {
     CGFloat span = self.halfAngle * .55;
-    return [UIBezierPath bezierPathWithArcCenter:self.center
-                                           radius:r
-                                       startAngle:self.baseAngle - span
-                                         endAngle:self.baseAngle + span
-                                        clockwise:self.facingLeft];
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:self.center
+                                                         radius:r
+                                                     startAngle:self.baseAngle - span
+                                                       endAngle:self.baseAngle + span
+                                                      clockwise:self.facingLeft];
+    // v1.3: the desktop strip follows the same belly squash as the ring, so
+    // the yellow arc keeps its distance from the icons on both axes.
+    if(self.belly != 1) {
+        CGAffineTransform squash = CGAffineTransformMake(self.belly, 0, 0, 1,
+                                                          self.center.x * (1 - self.belly), 0);
+        [path applyTransform:squash];
+    }
+    return path;
 }
 
 - (void)teardown {
@@ -314,7 +354,9 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
         return CGPointMake(self.center.x, y);
     }
     CGFloat angle = [self angleForOrdinal:[self arcOrdinalForIndex:index] count:self.arcCount];
-    return CGPointMake(self.center.x + cos(angle) * self.radius,
+    // v1.3: the belly squash hits the bulge axis only, so the icons keep
+    // their angles (the spread setting owns those) and only the belly moves.
+    return CGPointMake(self.center.x + cos(angle) * self.radius * self.belly,
                        self.center.y + sin(angle) * self.radius);
 }
 
@@ -355,6 +397,12 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     if(!self.active) return;
     CGFloat dx = point.x - self.center.x;
     CGFloat dy = point.y - self.center.y;
+    // v1.3: the ring is squashed along the bulge axis, so the finger is
+    // un-squashed into circle space first; every distance and angle below then
+    // lands exactly on the parametric angles the icons were laid out at. The
+    // dock check keeps the raw point — the dock sits on the y axis, where the
+    // squash moves nothing.
+    if(self.belly != 1) dx = dx / self.belly;
     CGFloat distance = hypot(dx, dy);
 
     // Tier by distance from the bead: past the ring plus the gap is the

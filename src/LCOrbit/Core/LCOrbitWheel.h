@@ -26,6 +26,15 @@ NS_ASSUME_NONNULL_BEGIN
 // Air between the ring and the desktop strip, in points, not scaled with the
 // ring. Set before beginInView:…; 0 means the built-in default.
 @property(nonatomic, assign) CGFloat homeGap;
+// v1.3: how far the arc opens on both sides, in radians (half angle).
+// 0 means the built-in default (~76°). The screen-edge shrink still applies
+// on top, so icons never leave the screen. Set before beginInView:….
+@property(nonatomic, assign) CGFloat spreadHalfAngle;
+// v1.3: how plump the arc's belly is. 1 = the current circular arc; below 1
+// the arc flattens (the middle pulls in toward the chord), above 1 it bulges
+// out. The icons' angles follow spreadHalfAngle only — the two settings are
+// independent. Set before beginInView:…; 0 is treated as 1.
+@property(nonatomic, assign) CGFloat bellyScale;
 // Fixed icon size in points; 0 (the default) sizes the icons from the ring.
 @property(nonatomic, assign) CGFloat iconSizeOverride;
 // YES once a layout has had to cut the requested icon size so the icons on the
@@ -52,6 +61,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setIconSizeLive:(CGFloat)size;
 // Moves the desktop strip of a running wheel nearer or further from the ring.
 - (void)setHomeGapLive:(CGFloat)gap;
+// v1.3: re-lays out a running wheel around a new arc half angle (radians).
+// The dashed ring, the yellow strip and the icons open and close in place.
+- (void)setSpreadLive:(CGFloat)radians;
+// v1.3: gives a running wheel a new belly scale (1 = circular arc).
+- (void)setBellyLive:(CGFloat)scale;
 - (void)cancel;
 
 @end
