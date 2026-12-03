@@ -9,13 +9,13 @@
 // 60 点、沿边 120 点都算按到），面积约为小弧的 2.3 倍；按下轻放大给反馈。
 #import "FMInternal.h"
 
-// 热区（含透明抓取边距）与可视半圆环的尺寸，点。
-// v1.3.1: 贴墙浅弧环（180° 弧带横向压扁），白色渐变 + 细描边——小、扁、素净。
+// 热区（含透明抓取边距）与可视浅弧的尺寸，点。
+// v1.3.1: 贴墙浅弧（180° 弧带横向压扁、实心填充），液体玻璃材质（和微珠同一
+// 个模糊底）——小、扁、素净。
 static const CGFloat kEdgeHandleHitWidth = 60.0;
 static const CGFloat kEdgeHandleHitHeight = 120.0;
 static const CGFloat kEdgeHandleRingRadius = 20.0;  // 弧的纵向半径（高 = 直径 40）
 static const CGFloat kEdgeHandleRingSquash = 0.6;   // 横向压扁比（深 = 12）
-static const CGFloat kEdgeHandleRingBand = 7.0;     // 环带的粗细
 
 @implementation FMManager (EdgeHandle)
 
@@ -45,49 +45,61 @@ static const CGFloat kEdgeHandleRingBand = 7.0;     // 环带的粗细
     return CGPointMake(x,y);
 }
 
-// 把手的可视层：贴墙浅弧环（180° 弧带横向压扁），白色渐变 + 细描边 + 跟弧
-// 投影。小而扁、素净不抢戏；渐变层罩弧形描边蒙版（描边描不了渐变，反过来用
-// 渐变裁出环带），一层搞定，不裁任何模糊（黑块的教训），任何系统稳定。
+// 把手的可视层：贴墙浅弧（180° 弧带横向压扁、实心填充），液体玻璃材质——
+// 和微珠同一个模糊底罩浅弧蒙版，配微珠同规则的描边和低透明度明暗渐变。
+// 注意：形状蒙版必须设 frame（微珠的 FMApplySideNotch 就是这么做的）——
+// 之前那次黑块就是蒙版漏了 frame，零尺寸蒙版把模糊的合成搞坏了。
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left {
-    CGFloat R=kEdgeHandleRingRadius, band=kEdgeHandleRingBand;
-    // 弧心在墙上，上端点经最凸点到下端点；左边朝 +x 鼓，右边朝 -x 鼓，
-    // 再绕墙线横向压扁——浅浅的一条弧，不占地方。
+    CGFloat R=kEdgeHandleRingRadius;
+    // 浅弧的闭合轮廓：上端点沿弧到下端点，沿墙线闭合，再横向压扁。
     CGPoint center=left?CGPointMake(0,hit.bounds.size.height*.5)
                        :CGPointMake(hit.bounds.size.width,hit.bounds.size.height*.5);
-    UIBezierPath *arc=[UIBezierPath bezierPath];
-    [arc addArcWithCenter:center radius:R
-                startAngle:-M_PI_2 endAngle:M_PI_2 clockwise:left];
-    [arc applyTransform:CGAffineTransformMake(kEdgeHandleRingSquash,0,0,1,
-                                              center.x*(1-kEdgeHandleRingSquash),0)];
-    // 细描边垫底：比环带宽一圈的淡黑描边，浅色壁纸上白环也有轮廓。
-    CAShapeLayer *outline=[CAShapeLayer layer];
-    outline.frame=hit.bounds;
-    outline.path=arc.CGPath;
-    outline.fillColor=UIColor.clearColor.CGColor;
-    outline.strokeColor=[UIColor colorWithWhite:0 alpha:.12].CGColor;
-    outline.lineWidth=band+1.6;
-    outline.lineCap=kCALineCapRound;
-    outline.shadowColor=UIColor.blackColor.CGColor;
-    outline.shadowOpacity=.18;
-    outline.shadowRadius=5;
-    outline.shadowOffset=CGSizeMake(left?2:-2,2);
-    [hit.layer addSublayer:outline];
-    // 主体：白色从上到下渐淡，罩弧形描边蒙版裁出环带。
-    CAGradientLayer *ring=[CAGradientLayer layer];
-    ring.frame=hit.bounds;
-    ring.colors=@[(id)[UIColor colorWithWhite:1 alpha:.95].CGColor,
-                  (id)[UIColor colorWithWhite:1 alpha:.62].CGColor];
-    ring.startPoint=CGPointMake(.5,0);
-    ring.endPoint=CGPointMake(.5,1);
-    CAShapeLayer *arcMask=[CAShapeLayer layer];
-    arcMask.frame=hit.bounds;
-    arcMask.path=arc.CGPath;
-    arcMask.fillColor=UIColor.clearColor.CGColor;
-    arcMask.strokeColor=UIColor.blackColor.CGColor;
-    arcMask.lineWidth=band;
-    arcMask.lineCap=kCALineCapRound;
-    ring.mask=arcMask;
-    [hit.layer addSublayer:ring];
+    UIBezierPath *outline=[UIBezierPath bezierPath];
+    [outline addArcWithCenter:center radius:R
+                    startAngle:-M_PI_2 endAngle:M_PI_2 clockwise:left];
+    [outline closePath];
+    [outline applyTransform:CGAffineTransformMake(kEdgeHandleRingSquash,0,0,1,
+                                                  center.x*(1-kEdgeHandleRingSquash),0)];
+    // 投影垫底：透明度 0.01 才投得出来，shadowPath 用浅弧轮廓，影子朝屏内。
+    UIView *shadow=[[UIView alloc] initWithFrame:hit.bounds];
+    shadow.tag=9402;
+    shadow.backgroundColor=[UIColor colorWithWhite:0 alpha:.01];
+    shadow.layer.shadowPath=outline.CGPath;
+    shadow.layer.shadowColor=UIColor.blackColor.CGColor;
+    shadow.layer.shadowOpacity=.2;
+    shadow.layer.shadowRadius=5;
+    shadow.layer.shadowOffset=CGSizeMake(left?2:-2,2);
+    shadow.userInteractionEnabled=NO;
+    [hit addSubview:shadow];
+    // 液体玻璃：微珠同一个模糊底，罩浅弧蒙版（frame 必设）。
+    UIView *glass=[self glass:hit.bounds radius:0 strong:NO];
+    glass.tag=9401;
+    glass.userInteractionEnabled=NO;
+    CAShapeLayer *clip=[CAShapeLayer layer];
+    clip.frame=hit.bounds;
+    clip.path=outline.CGPath;
+    glass.layer.cornerRadius=0;
+    glass.layer.borderWidth=0;
+    glass.layer.mask=clip;
+    [hit addSubview:glass];
+    // 内部一点明暗（微珠胶囊同款低透明度渐变，不鲜艳）：上微亮、中透、下微暗。
+    CAGradientLayer *surface=[CAGradientLayer layer];
+    surface.frame=hit.bounds;
+    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.10].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.03].CGColor,
+                     (id)[UIColor.blackColor colorWithAlphaComponent:.07].CGColor];
+    surface.locations=@[@0,@.5,@1];
+    surface.startPoint=CGPointMake(.5,0);surface.endPoint=CGPointMake(.5,1);
+    [glass.layer addSublayer:surface];
+    // 描边：和微珠同一套规则（浅色模式淡黑、深色模式淡白）。
+    CAShapeLayer *rim=[CAShapeLayer layer];
+    rim.frame=hit.bounds;
+    rim.path=outline.CGPath;
+    rim.fillColor=UIColor.clearColor.CGColor;
+    rim.strokeColor=[(FMMenuDark()?UIColor.whiteColor:UIColor.blackColor) colorWithAlphaComponent:
+                     (FMMenuDark()?.42:.32)].CGColor;
+    rim.lineWidth=.7;
+    [glass.layer addSublayer:rim];
 }
 
 // 胶囊贴哪条边就把可视部分换到热区的哪一侧（拖动跨中线时跟着翻）。
