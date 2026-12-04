@@ -506,17 +506,16 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 
 // 本页开关的重建监听：偏好已被 FMManager 的 switchChanged: 写好，
 // 这里只负责把本页按新状态重建（保留展开的分组和滚动位置）。
-// v1.3.12: 加重建中标志——rebuild 会拆旧行建新行，期间旧开关若再发
-// 事件（拨动动画的尾巴）不处理，防止重建重入（闪退保险丝）。
-// 不亮预览（上版的教训：主动亮没有配套的收，会常驻盖住行）。
+// v1.3.16 修复「拨开关整个页面闪一下」：rebuild 末尾已经无动画把行铺好，
+// 此前这里又跑一次动画版 applyVisibilityAnimated:YES——等于把展开分组的
+// 全部行先拆掉、再带 0.32 秒弹簧动画加回去，整页行集体弹跳=闪一下。
+// 现在只 rebuild 一次：依赖开关的行（第二圈数量/浓度行）瞬时出现/消失，
+// 不闪。rebuilding 标志保留（重建重入保险丝）。
 - (void)pageSwitchChanged:(UISwitch *)sw {
     if(self.rebuilding) return;
-    NSInteger group=self.openGroup;
     self.rebuilding=YES;
     [self rebuild];
     self.rebuilding=NO;
-    self.openGroup=group;
-    [self applyVisibilityAnimated:YES];
 }
 
 // ---- accordion
