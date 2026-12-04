@@ -272,8 +272,25 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     // （如「伸展距离」）实时预览效果，选定留哪个后删另一个。
     [self add:[self switchRow:manager title:@"展开时压暗背景（黑色 18% 遮罩）" key:@"wheelDimBackground" def:NO tag:63]
         to:rows group:FMWheelGroupBehavior];
-    [self add:[self switchRow:manager title:@"展开时清透玻璃（超薄磨砂，内容仍可读）" key:@"wheelGlassBackground" def:NO tag:64]
+    if(BoolPref(@"wheelDimBackground",NO)) {
+        // v1.3.14: 压暗浓度滑杆（0-60%）——按住拖动，预览轮盘的遮罩当场
+        // 变深变浅；松手落值。
+        [self add:[self wheelRow:manager title:@"压暗浓度" key:@"wheelDimAlpha" min:0 max:0.6
+                              def:0.18 tag:66
+                           format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}
+                              hint:@"按住拖动，背景遮罩实时变深变浅"]
+            to:rows group:FMWheelGroupBehavior];
+    }
+    [self add:[self switchRow:manager title:@"展开时清透玻璃（白纱，不模糊内容）" key:@"wheelGlassBackground" def:NO tag:64]
         to:rows group:FMWheelGroupBehavior];
+    if(BoolPref(@"wheelGlassBackground",NO)) {
+        // v1.3.14: 玻璃浓度滑杆（0-60%）——同上，实时预览。
+        [self add:[self wheelRow:manager title:@"玻璃浓度" key:@"wheelGlassAlpha" min:0 max:0.6
+                              def:0.25 tag:67
+                           format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}
+                              hint:@"按住拖动，玻璃白纱实时变浓变淡"]
+            to:rows group:FMWheelGroupBehavior];
+    }
     if(FMHostUI() && [LCOrbitMultitask isEnabled]) {
         UISegmentedControl *presentation=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
         presentation.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];

@@ -294,14 +294,15 @@
         if(_panIsEdgeSwipe) {
             // v1.3: the wheel is not the bead's any more — a sideways swipe
             // ends as quietly as it lived.
-            // v1.3.13: 向内快速轻扫 = 打开抽屉（和轻点同结果）。判定双阈值：
-            // 向内位移 ≥28 点 且 松手速度 ≥600 点/秒、水平分量占主导
-            // （垂直 < 水平×0.8）——慢慢拉、往屏幕外扫、上下挪都不触发。
+            // v1.3.13: 向内快速轻扫 = 打开抽屉（和轻点同结果）。
+            // v1.3.14 按实测反馈放宽触发：速度 600→350 点/秒、位移 28→18 点、
+            // 允许轨迹更斜（垂直 < 水平×1.35，原来 0.8 太挑剔）——现在一甩
+            // 就中。慢速大幅拉、往屏幕外扫、纯上下挪仍不触发。
             // 方向自适应贴边：珠子在右边缘往左扫、在左边缘往右扫都算「向内」。
             _panIsEdgeSwipe=NO;
             if(BoolPref(@"orbSwipeOpensDrawer",YES)
-               && inwardV>=600 && _panMaxInwardDist>=28
-               && finalVerticalDist < _panMaxInwardDist*0.8) {
+               && inwardV>=350 && _panMaxInwardDist>=18
+               && finalVerticalDist < _panMaxInwardDist*1.35) {
                 FMLog(@"gesture",@"swipe-open-drawer");
                 FMHaptic(UIImpactFeedbackStyleLight,.35);
                 [self toggleMenu:NO];

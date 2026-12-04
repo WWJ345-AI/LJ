@@ -499,6 +499,8 @@
     if(tag==39) return [NSString stringWithFormat:@"%.0f 个",value];
     // v1.3.4: 第二圈数量（实际下限 = 内圈+2，构建时夹紧）。
     if(tag==62) return [NSString stringWithFormat:@"%.0f 个",value];
+    // v1.3.14: 背景浓度（0-60%，显示成百分比）。
+    if(tag==66 || tag==67) return [NSString stringWithFormat:@"%.0f%%",value*100];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }
@@ -517,6 +519,9 @@
     if(tag==60) return @"edgeHandleFadedAlpha";
     // v1.3.4: 第二圈数量（轮盘行为分组）。
     if(tag==62) return @"wheelOuterCount";
+    // v1.3.14: 背景浓度（压暗/玻璃，0-60%）。
+    if(tag==66) return @"wheelDimAlpha";
+    if(tag==67) return @"wheelGlassAlpha";
     if(tag==29) return @"keepAliveMinutes";
     if(tag==46) return @"holdOpenSeconds";
     return nil;
@@ -539,8 +544,11 @@
     // v1.3: the spread (41) and belly (42) rows drive the same live wheel.
     // v1.3.4: the second-ring count (62) rebuilds the live wheel too — the
     // outer ring's item count is part of what the preview shows.
+    // v1.3.14: the background tint sliders (66/67) retint the running
+    // preview's veil live (no rebuild).
     if(slider.tag==39 || slider.tag==40 || slider.tag==41 || slider.tag==42
-       || slider.tag==43 || slider.tag==44 || slider.tag==62) {
+       || slider.tag==43 || slider.tag==44 || slider.tag==62
+       || slider.tag==66 || slider.tag==67) {
         [self updateWheelPreviewForSlider:slider value:value];
         // Whether the icon size had to be cut depends on the ring and the app
         // count too, so its label is refreshed after any wheel slider moved.

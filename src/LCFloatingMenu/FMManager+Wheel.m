@@ -343,9 +343,11 @@
     wheel.homeGap=Clamp(FloatPref(@"wheelArcGap",48),20,110);
     wheel.iconSizeOverride=Clamp(FloatPref(@"wheelIconSize",0),0,64);
     // v1.3.13: 背景效果——压暗/清透玻璃（两个独立开关，可叠加，都默认关）。
-    // 设置页 A/B 用：你选定留哪个之后另一个连同偏好一起删。
+    // v1.3.14: 玻璃改真·清透（纯 alpha 白纱，不模糊），浓度各一根滑杆。
     wheel.dimBackground=BoolPref(@"wheelDimBackground",NO);
     wheel.glassBackground=BoolPref(@"wheelGlassBackground",NO);
+    wheel.dimAlpha=Clamp(FloatPref(@"wheelDimAlpha",.18),0,.6);
+    wheel.glassAlpha=Clamp(FloatPref(@"wheelGlassAlpha",.25),0,.6);
     // v1.3: the shape in three decoupled dimensions; wheelShapeValues carries
     // the 1.1.7 wheelRadius handover.
     NSDictionary *shape=[self wheelShapeValues];
@@ -376,6 +378,13 @@
     }
     if(slider.tag==44) {
         [wheel setIconSizeLive:Clamp(value,0,64)];
+        return;
+    }
+    // v1.3.14: 背景浓度滑杆（66=压暗、67=玻璃）——运行中的预览轮盘
+    // 当场变深变浅，不用重建（只改背景色 alpha）。
+    if(slider.tag==66 || slider.tag==67) {
+        CGFloat alpha=Clamp(value,0,.6);
+        [wheel setBackgroundAlphaLive:alpha dim:(slider.tag==66)];
         return;
     }
     // A different app count changes which icons sit on the ring, so the wheel

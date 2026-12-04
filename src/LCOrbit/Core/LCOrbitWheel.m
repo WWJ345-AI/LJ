@@ -62,9 +62,10 @@ static const NSInteger kWheelRunDotTag = 9405;
 @property(nonatomic, readwrite) CGFloat deadZone;
 @property(nonatomic, readwrite) CGFloat iconGap;
 @property(nonatomic, strong) UIView *view;
-// v1.3.13: 背景效果层实例（开关属性声明在 LCOrbitWheel.h 公共接口）。
+// v1.3.13: 背景效果层（全屏，垫在弧/图标底下，跟轮盘一起淡入淡出）。
+// 实例属性；开关与浓度声明在 LCOrbitWheel.h。
 @property(nonatomic, strong) UIView *backgroundDimView;
-@property(nonatomic, strong) UIVisualEffectView *backgroundGlassView;
+@property(nonatomic, strong) UIView *backgroundGlassView;
 @property(nonatomic, strong) NSArray<NSDictionary *> *items;
 @property(nonatomic, copy) NSArray<UIImageView *> *iconViews;
 // v1.3.8: 每个图标一个不裁剪的外层容器——圆角/圆盘裁剪只作用于里面的
@@ -147,15 +148,17 @@ static const NSInteger kWheelRunDotTag = 9405;
     [self animateIn];
 }
 
-// v1.3.13: 背景效果层——清透玻璃（超薄材质，垫最底）+ 压暗（纯黑 18%）。
-// 先加玻璃再加压暗：压暗盖在玻璃上、图标盖在压暗上。两层全屏、不接收
-// 触摸（轮盘手势在把手那边）。初始 alpha 0，由 animateIn 跟轮盘一起淡入。
+// v1.3.13: 背景效果层。玻璃在底、压暗在其上、图标最上。
+// v1.3.14 按实测反馈重做玻璃：磨砂再薄也是糊的，内容看不了——改成
+// 真·清透玻璃：完全不模糊的半透明白纱（纯 alpha），背景内容 100%
+// 清晰，只是被一层白玻璃隔开——图标跳出来，字照样看得清。
+// 浓度由 settings 传入（0-0.6，默认 0.25），拖滑杆实时变。
 - (void)buildBackgroundInView:(UIView *)overlay {
     self.backgroundDimView = nil;
     self.backgroundGlassView = nil;
     if(self.glassBackground) {
-        UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithFrame:overlay.bounds];
-        glass.effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
+        UIView *glass=[[UIView alloc] initWithFrame:overlay.bounds];
+        glass.backgroundColor=[UIColor colorWithWhite:1 alpha:self.glassAlpha];
         glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         glass.userInteractionEnabled=NO;
         glass.alpha=0;
@@ -164,7 +167,7 @@ static const NSInteger kWheelRunDotTag = 9405;
     }
     if(self.dimBackground) {
         UIView *dim=[[UIView alloc] initWithFrame:overlay.bounds];
-        dim.backgroundColor=[UIColor colorWithWhite:0 alpha:.18];
+        dim.backgroundColor=[UIColor colorWithWhite:0 alpha:self.dimAlpha];
         dim.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         dim.userInteractionEnabled=NO;
         dim.alpha=0;
@@ -361,6 +364,17 @@ static const NSInteger kWheelRunDotTag = 9405;
     [CATransaction setDisableActions:YES];
     self.homeArcLayer.path = [self tierArcPathAtRadius:[self outermostRadius] + self.homeGap].CGPath;
     [CATransaction commit];
+}
+
+// v1.3.14: 背景浓度实时调节——压暗/清透玻璃各一根滑杆，拖动时运行中的
+// 轮盘当场变深变浅（只换背景色 alpha，不重建轮盘）。
+- (void)setBackgroundAlphaLive:(CGFloat)alpha dim:(BOOL)dim {
+    if(alpha < 0) alpha = 0;
+    if(alpha > .6) alpha = .6;
+    UIView *target = dim ? self.backgroundDimView : self.backgroundGlassView;
+    if(!target) return;
+    if(dim) self.dimAlpha = alpha; else self.glassAlpha = alpha;
+    target.backgroundColor = [UIColor colorWithWhite:dim ? 0 : 1 alpha:alpha];
 }
 
 // v1.3: the shape sliders drive the same live relayout — the geometry is

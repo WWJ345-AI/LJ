@@ -45,13 +45,13 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, readonly) BOOL iconSizeCapped;
 // v1.3.13: background effect layers behind the whole wheel (set before
 // beginInView:…; both default NO = the plain see-through wheel of old).
-// dim  — a full-screen black veil at 18% alpha, so the icons stand out over
-//        a busy wallpaper without hiding it;
-// glass — an ultra-thin frosted layer (system ultra-thin material) that reads
-//        clear: text under it stays legible, only the busy detail softens.
-// The two stack: glass first, dim on top of it, icons above both.
+// v1.3.14: glass is TRUE clear glass — a flat translucent white veil (no
+// blur at all; the content under it stays perfectly legible). Alpha amounts:
+// dimAlpha (black) and glassAlpha (white), 0…0.6, defaults 0.18 / 0.25.
 @property(nonatomic, assign) BOOL dimBackground;
+@property(nonatomic, assign) CGFloat dimAlpha;
 @property(nonatomic, assign) BOOL glassBackground;
+@property(nonatomic, assign) CGFloat glassAlpha;
 
 // items: @{@"icon": UIImage, @"title": NSString, @"payload": id}
 // An item may also carry @"dock": @YES to be pinned to the bottom of the arc,
@@ -77,6 +77,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setIconSizeLive:(CGFloat)size;
 // Moves the desktop strip of a running wheel nearer or further from the ring.
 - (void)setHomeGapLive:(CGFloat)gap;
+// v1.3.14: retints a RUNNING wheel's background veil live (alpha 0…0.6;
+// dim=YES the black veil, NO the white glass). No rebuild, no flicker.
+- (void)setBackgroundAlphaLive:(CGFloat)alpha dim:(BOOL)dim;
 - (void)cancel;
 
 @end
