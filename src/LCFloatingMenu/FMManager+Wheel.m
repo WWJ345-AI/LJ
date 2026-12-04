@@ -342,6 +342,10 @@
 - (void)applyWheelSettingsTo:(LCOrbitWheel *)wheel {
     wheel.homeGap=Clamp(FloatPref(@"wheelArcGap",48),20,110);
     wheel.iconSizeOverride=Clamp(FloatPref(@"wheelIconSize",0),0,64);
+    // v1.3.13: 背景效果——压暗/清透玻璃（两个独立开关，可叠加，都默认关）。
+    // 设置页 A/B 用：你选定留哪个之后另一个连同偏好一起删。
+    wheel.dimBackground=BoolPref(@"wheelDimBackground",NO);
+    wheel.glassBackground=BoolPref(@"wheelGlassBackground",NO);
     // v1.3: the shape in three decoupled dimensions; wheelShapeValues carries
     // the 1.1.7 wheelRadius handover.
     NSDictionary *shape=[self wheelShapeValues];

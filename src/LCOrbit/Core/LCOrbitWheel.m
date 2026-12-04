@@ -62,6 +62,9 @@ static const NSInteger kWheelRunDotTag = 9405;
 @property(nonatomic, readwrite) CGFloat deadZone;
 @property(nonatomic, readwrite) CGFloat iconGap;
 @property(nonatomic, strong) UIView *view;
+// v1.3.13: 背景效果层实例（开关属性声明在 LCOrbitWheel.h 公共接口）。
+@property(nonatomic, strong) UIView *backgroundDimView;
+@property(nonatomic, strong) UIVisualEffectView *backgroundGlassView;
 @property(nonatomic, strong) NSArray<NSDictionary *> *items;
 @property(nonatomic, copy) NSArray<UIImageView *> *iconViews;
 // v1.3.8: 每个图标一个不裁剪的外层容器——圆角/圆盘裁剪只作用于里面的
@@ -136,10 +139,38 @@ static const NSInteger kWheelRunDotTag = 9405;
     self.view = overlay;
     [view addSubview:overlay];
 
+    // v1.3.13: 背景效果层先垫底（之后的弧图层、图标容器都压在它上面）。
+    [self buildBackgroundInView:overlay];
     if(self.previewMode) [self addBeadMarkerToView:overlay];
     [self buildRingInView:overlay];
     [self buildIconsInView:overlay];
     [self animateIn];
+}
+
+// v1.3.13: 背景效果层——清透玻璃（超薄材质，垫最底）+ 压暗（纯黑 18%）。
+// 先加玻璃再加压暗：压暗盖在玻璃上、图标盖在压暗上。两层全屏、不接收
+// 触摸（轮盘手势在把手那边）。初始 alpha 0，由 animateIn 跟轮盘一起淡入。
+- (void)buildBackgroundInView:(UIView *)overlay {
+    self.backgroundDimView = nil;
+    self.backgroundGlassView = nil;
+    if(self.glassBackground) {
+        UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithFrame:overlay.bounds];
+        glass.effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
+        glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        glass.userInteractionEnabled=NO;
+        glass.alpha=0;
+        [overlay addSubview:glass];
+        self.backgroundGlassView=glass;
+    }
+    if(self.dimBackground) {
+        UIView *dim=[[UIView alloc] initWithFrame:overlay.bounds];
+        dim.backgroundColor=[UIColor colorWithWhite:0 alpha:.18];
+        dim.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        dim.userInteractionEnabled=NO;
+        dim.alpha=0;
+        [overlay addSubview:dim];
+        self.backgroundDimView=dim;
+    }
 }
 
 // Everything that depends on the shape lives here, so a running wheel given a
@@ -394,6 +425,8 @@ static const NSInteger kWheelRunDotTag = 9405;
     self.view = nil;
     self.iconViews = nil;
     self.iconHolders = nil;
+    self.backgroundDimView = nil;
+    self.backgroundGlassView = nil;
     self.ringLayer = nil;
     self.outerRingLayer = nil;
     self.homeArcLayer = nil;
@@ -630,6 +663,9 @@ static const NSInteger kWheelRunDotTag = 9405;
         for(UIView *holder in self.iconHolders) {
             holder.transform = CGAffineTransformIdentity;
         }
+        // v1.3.13: 预览的背景层也直接到位（不闪）。
+        if(self.backgroundGlassView) self.backgroundGlassView.alpha = 1;
+        if(self.backgroundDimView) self.backgroundDimView.alpha = 1;
         return;
     }
     [CATransaction begin];
@@ -637,6 +673,12 @@ static const NSInteger kWheelRunDotTag = 9405;
     self.ringLayer.opacity = 1;
     if(self.outerRingLayer) self.outerRingLayer.opacity = 1;
     [CATransaction commit];
+    // v1.3.13: 背景层跟弧线同步淡入（0.16 秒，缓出——微微沉下去的感觉）。
+    [UIView animateWithDuration:.16 delay:0 options:UIViewAnimationOptionCurveEaseOut
+                     animations:^{
+        if(self.backgroundGlassView) self.backgroundGlassView.alpha = 1;
+        if(self.backgroundDimView) self.backgroundDimView.alpha = 1;
+    } completion:nil];
     // v1.3.8: 入场动画/显隐打容器（图标和绿点作为整体缩放淡入）。
     [self.iconHolders enumerateObjectsUsingBlock:^(UIView *holder, NSUInteger index, BOOL *stop) {
         [UIView animateWithDuration:.34 delay:index * .018
@@ -791,21 +833,22 @@ static const NSInteger kWheelRunDotTag = 9405;
     home.opacity = 0;
     [CATransaction commit];
     // v1.3.8: 退场缩放打容器（图标+绿点一起收）。
-    // v1.3.11: 退场只把「容器」淡出收小——图标是容器的子视图、绿点挂在容器
-    // 上的外层，容器 alpha=0 时它们全部一起消失。此前只把 icons 的 alpha
-    // 打 0，绿点不在 icons 里、从不淡出，要等 removeFromSuperview 才跟着
-    // 整个 overlay 没掉——观感就是「图标都灭了绿点还亮着，最后一个走」。
+    // v1.3.13: 背景层同步淡出（跟弧线一个节奏，收轮盘时屏幕亮回来不突兀）。
     [UIView animateWithDuration:.16 animations:^{
         for(UIView *holder in holders) {
             holder.transform = CGAffineTransformMakeScale(.7, .7);
             holder.alpha = 0;
         }
+        if(self.backgroundGlassView) self.backgroundGlassView.alpha = 0;
+        if(self.backgroundDimView) self.backgroundDimView.alpha = 0;
     } completion:^(BOOL finished) {
         [view removeFromSuperview];
     }];
     self.view = nil;
     self.iconViews = nil;
     self.iconHolders = nil;
+    self.backgroundDimView = nil;
+    self.backgroundGlassView = nil;
     self.ringLayer = nil;
     self.outerRingLayer = nil;
     self.homeArcLayer = nil;

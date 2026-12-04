@@ -268,6 +268,12 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     }
     [self add:[self switchRow:manager title:@"向内拉直接回桌面（不出转盘）" key:@"wheelDirectHome" def:NO tag:45]
         to:rows group:FMWheelGroupBehavior];
+    // v1.3.13: 背景效果 A/B——两个独立开关，可叠加可全关。拖形状滑杆
+    // （如「伸展距离」）实时预览效果，选定留哪个后删另一个。
+    [self add:[self switchRow:manager title:@"展开时压暗背景（黑色 18% 遮罩）" key:@"wheelDimBackground" def:NO tag:63]
+        to:rows group:FMWheelGroupBehavior];
+    [self add:[self switchRow:manager title:@"展开时清透玻璃（超薄磨砂，内容仍可读）" key:@"wheelGlassBackground" def:NO tag:64]
+        to:rows group:FMWheelGroupBehavior];
     if(FMHostUI() && [LCOrbitMultitask isEnabled]) {
         UISegmentedControl *presentation=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
         presentation.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];

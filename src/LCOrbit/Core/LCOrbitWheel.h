@@ -43,6 +43,15 @@ NS_ASSUME_NONNULL_BEGIN
 // YES once a layout has had to cut the requested icon size so the icons on the
 // arc keep a minimum of air between them.
 @property(nonatomic, readonly) BOOL iconSizeCapped;
+// v1.3.13: background effect layers behind the whole wheel (set before
+// beginInView:…; both default NO = the plain see-through wheel of old).
+// dim  — a full-screen black veil at 18% alpha, so the icons stand out over
+//        a busy wallpaper without hiding it;
+// glass — an ultra-thin frosted layer (system ultra-thin material) that reads
+//        clear: text under it stays legible, only the busy detail softens.
+// The two stack: glass first, dim on top of it, icons above both.
+@property(nonatomic, assign) BOOL dimBackground;
+@property(nonatomic, assign) BOOL glassBackground;
 
 // items: @{@"icon": UIImage, @"title": NSString, @"payload": id}
 // An item may also carry @"dock": @YES to be pinned to the bottom of the arc,

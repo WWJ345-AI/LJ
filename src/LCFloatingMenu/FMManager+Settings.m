@@ -330,6 +330,9 @@
             [legendRows addObject:[self gestureLegendRow:item[0] title:item[1] detail:item[2]]];
         UIView *legendCard=FMCreateGroupedCard(legendRows,16);
         if(legendCard) [s addArrangedSubview:legendCard];
+        // v1.3.13: 向内快速轻扫 = 打开抽屉（和轻点同结果、更顺手）。默认开；
+        // 慢拉/挪位/长按不受影响（速度+位移双阈值判定，见 pan: 的 Ended）。
+        [self settingSwitch:s title:@"向内快速轻扫打开抽屉" key:@"orbSwipeOpensDrawer" defaultValue:YES tag:65];
         [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
                              format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
         // v1.3.2: 侧边栏调的就是微珠（形态/展开栏/透明度/回弹），所以只有选了
@@ -1025,6 +1028,11 @@
         case 58:key=@"edgeHandleAutoFade";break;
         // v1.3.4: 第二圈（轮盘行为分组，见 FMWheelSettingsController）。
         case 61:key=@"wheelOuterEnabled";break;
+        // v1.3.13: 轮盘背景效果 A/B（可叠加；选定后删另一个）。
+        case 63:key=@"wheelDimBackground";break;
+        case 64:key=@"wheelGlassBackground";break;
+        // v1.3.13: 微珠向内快速轻扫 = 打开抽屉（与点按同结果，更快的手势）。
+        case 65:key=@"orbSwipeOpensDrawer";break;
         case 4:key=AppPref();break;
         default:return;
     }
