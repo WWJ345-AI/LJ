@@ -658,7 +658,6 @@
       forControlEvents:UIControlEventValueChanged];
     [row addSubview:well];
     [NSLayoutConstraint activateConstraints:@[
-        [row.heightAnchor constraintEqualToConstant:54].active=YES,
         [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16],
         [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [well.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
@@ -667,6 +666,7 @@
         [well.heightAnchor constraintEqualToConstant:42],
         [label.trailingAnchor constraintLessThanOrEqualToAnchor:well.leadingAnchor constant:-8]
     ]];
+    [row.heightAnchor constraintEqualToConstant:54].active=YES;
     if(dark) self.darkColorWell=well; else self.lightColorWell=well;
     if(outRow) *outRow=row;
 }
@@ -677,7 +677,10 @@
     [self customThemeColorRow:&lightRow title:@"日间主题色" dark:NO];
     [self customThemeColorRow:&darkRow title:@"夜间主题色" dark:YES];
     // v1.3.2: 两行合一张卡（清透卡片风格与全页统一，替换各自的 13 圆角底色）。
-    UIView *colorCard=FMCreateGroupedCard(@[lightRow,darkRow].count?[lightRow,darkRow]:@[],16);
+    NSMutableArray<UIView *> *colorRows=[NSMutableArray array];
+    if(lightRow) [colorRows addObject:lightRow];
+    if(darkRow) [colorRows addObject:darkRow];
+    UIView *colorCard=FMCreateGroupedCard(colorRows,16);
     if(colorCard) [s addArrangedSubview:colorCard];
     else {
         if(lightRow) [self addRow:lightRow height:54 to:s];
