@@ -88,17 +88,15 @@
     {
         NSInteger centre=chainUsed/2;
         for(NSInteger i=0;i<chainUsed;i++) {
-            NSInteger slot;
-            if(i==0) slot=centre;                       // 最新居中
-            else if(i%2==1) slot=centre+(i+1)/2;         // 次新放右侧
-            else slot=centre-i/2;                        // 再次放左侧
-            // v1.3.7 修复：偶数链长时右侧最后一项越界（6 项算出槽 6 ≥ chainUsed），
-            // 旧代码把它硬 clamp 到 chainUsed-1，撞掉次新那一项并留下一个 NSNull
-            // 空洞——图标错位、有个位置永远空着。镜像放到左侧第一个空槽：
-            // 数学可证右侧奇数偏移集合与左侧偶数偏移集合互不相交，镜像必然落在
-            // 未占用的左侧空位，一次遍历无洞无碰撞。
-            if(slot>=chainUsed) slot=centre-((slot-centre)*2-1);
-            if(slot<0) slot=0;
+            // v1.3.7 修复：偶数链长（4/6/8 个图标）时右侧最后一项按老公式会算出
+            // 越界槽位，1.3.6 把它硬 clamp 回链尾——撞掉次新那一项（应用丢失、
+            // 顺序错乱）。改为折回：偏移用「距离中点的步数」表示，右侧放不下就
+            // 绕到左侧最外端（数学上恰是该时刻唯一空位）；奇数链长永远不会绕。
+            NSInteger steps=(i+1)/2;                        // 离中心的距离
+            NSInteger offset=(i==0)?0:((i%2==1)?steps:-steps); // 次新向右、再次向左
+            NSInteger slot=centre+offset;
+            while(slot<0) slot+=chainUsed;                  // 右溢出折回左端
+            while(slot>=chainUsed) slot-=chainUsed;
             items[(NSUInteger)slot]=chain[(NSUInteger)i];
         }
     }
