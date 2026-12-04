@@ -56,6 +56,11 @@ static const NSInteger kWheelRunDotTag = 9405;
 @property(nonatomic, strong) UIView *view;
 @property(nonatomic, strong) NSArray<NSDictionary *> *items;
 @property(nonatomic, copy) NSArray<UIImageView *> *iconViews;
+// v1.3.8: 每个图标一个不裁剪的外层容器——圆角/圆盘裁剪只作用于里面的
+// UIImageView，运行绿点挂容器上，外半圈不再被 clipsToBounds 切掉
+// （1.3.7 及以前绿点是图标的子视图，只露出内四分之一的小月牙）。
+// iOS 系统角标（SpringBoard 徽章）同款结构。
+@property(nonatomic, copy) NSArray<UIView *> *iconHolders;
 @property(nonatomic, strong) CAShapeLayer *ringLayer;
 @property(nonatomic, strong) CAShapeLayer *homeArcLayer;
 // v1.3.4: the outer ring's own dashed guide, fainter than the inner one.
@@ -287,16 +292,19 @@ static const NSInteger kWheelRunDotTag = 9405;
     self.homeArcLayer.path = [self tierArcPathAtRadius:[self outermostRadius] + self.homeGap].CGPath;
     [CATransaction commit];
     CGFloat iconSize = self.iconSize;
-    for(NSInteger i = 0; i < (NSInteger)self.iconViews.count; i++) {
-        UIImageView *image = self.iconViews[(NSUInteger)i];
+    // v1.3.8: 容器跟着重摆（尺寸 + 中心），图标铺满容器，绿点在容器上重定位。
+    for(NSInteger i = 0; i < (NSInteger)self.iconHolders.count; i++) {
+        UIView *holder = self.iconHolders[(NSUInteger)i];
+        UIImageView *image = (i < (NSInteger)self.iconViews.count) ? self.iconViews[(NSUInteger)i] : nil;
         BOOL disc = [self.items[(NSUInteger)i][@"background"] isKindOfClass:UIColor.class];
-        image.transform = CGAffineTransformIdentity;
-        image.frame = CGRectMake(0, 0, iconSize, iconSize);
+        holder.transform = CGAffineTransformIdentity;
+        holder.bounds = CGRectMake(0, 0, iconSize, iconSize).size;
+        holder.center = [self iconCenterAtIndex:i];
+        image.frame = holder.bounds;
         image.layer.cornerRadius = disc ? iconSize * .5 : iconSize * .24;
-        image.center = [self iconCenterAtIndex:i];
         // v1.3.5: the running dot follows its icon's new size/position.
         // v1.3.6: centre on the icon's top-right corner point.
-        UIView *dot = [image viewWithTag:kWheelRunDotTag];
+        UIView *dot = [holder viewWithTag:kWheelRunDotTag];
         if(dot) {
             CGFloat side = MAX(kWheelRunDotMin, iconSize * kWheelRunDotRatio);
             CGFloat total = side + kWheelRunDotRing * 2;
@@ -376,6 +384,7 @@ static const NSInteger kWheelRunDotTag = 9405;
     [self.view removeFromSuperview];
     self.view = nil;
     self.iconViews = nil;
+    self.iconHolders = nil;
     self.ringLayer = nil;
     self.outerRingLayer = nil;
     self.homeArcLayer = nil;
@@ -447,12 +456,18 @@ static const NSInteger kWheelRunDotTag = 9405;
     // Icon size was decided in beginInView from the ring radius.
     CGFloat iconSize = self.iconSize;
     NSMutableArray<UIImageView *> *views = [NSMutableArray arrayWithCapacity:count];
+    NSMutableArray<UIView *> *holders = [NSMutableArray arrayWithCapacity:count];
     for(NSInteger i = 0; i < count; i++) {
         NSDictionary *item = self.items[i];
+        // v1.3.8: 容器先落位（不裁剪，绿点挂它上面）。
+        UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, iconSize, iconSize)];
+        holder.center = [self iconCenterAtIndex:i];
+        holder.userInteractionEnabled = NO;
+        [overlay addSubview:holder];
         UIImage *icon = [item[@"icon"] isKindOfClass:UIImage.class] ? item[@"icon"] : nil;
         UIImageView *image = [[UIImageView alloc] initWithImage:icon ?: [UIImage systemImageNamed:@"app.fill"]];
         image.contentMode = UIViewContentModeScaleAspectFit;
-        image.frame = CGRectMake(0, 0, iconSize, iconSize);
+        image.frame = holder.bounds;
         image.layer.cornerRadius = iconSize * .24;
         image.layer.cornerCurve = kCACornerCurveContinuous;
         image.clipsToBounds = YES;
@@ -463,31 +478,34 @@ static const NSInteger kWheelRunDotTag = 9405;
             image.backgroundColor = background;
             image.layer.cornerRadius = iconSize * .5;
         }
-        image.center = [self iconCenterAtIndex:i];
-        image.transform = CGAffineTransformMakeScale(.6, .6);
         image.alpha = 0;
         image.userInteractionEnabled = NO;
         image.isAccessibilityElement = NO;
-        [overlay addSubview:image];
+        [holder addSubview:image];
+        // 入场缩放放容器上：绿点跟着角一起从小长大（同系统角标）。
+        holder.transform = CGAffineTransformMakeScale(.6, .6);
+        [holders addObject:holder];
         [views addObject:image];
-        // v1.3.5: the running-app dot at the icon's top-right corner —
-        // green fill, thin white ring, clipped nothing (sits on the corner,
-        // half over the icon, half over the wallpaper).
+        // v1.3.5: the running-app dot at the icon's top-right corner.
+        // v1.3.8: 绿点挂容器（不是图标）——图标自己的圆角裁剪永远切不到它，
+        // 整颗圆完整压在右上角点上：一半在图标上、一半在外面，像桌面图标
+        // 的运行角标（参考 LCGridLayout 的 runningLight 同款做法）。
         if([item[@"running"] boolValue]) {
-            [self addRunningDotToIcon:image];
+            [self addRunningDotToHolder:holder];
         }
     }
     self.iconViews = views;
+    self.iconHolders = holders;
 }
 
-// v1.3.5: the dot is a subview pinned to the icon's top-right corner; the
-// relayout path (relayoutLive) re-places it through the same tag lookup, so
-// a live shape drag moves dot and icon as one.
-- (void)addRunningDotToIcon:(UIImageView *)icon {
-    // v1.3.7 修复：用布局定下的 self.iconSize 取尺寸——buildIconsInView 时
-    // 图标带着 0.6 倍入场缩放 transform，icon.frame 被同步缩小（40 点图标
-    // 只读出 24 点），绿点跟着偏小偏内。relayoutLive 路径早已用 iconSize，
-    // 两条路径现在一致：绿点中心恒压图标右上角点，与图标大小设置无关。
+// v1.3.5: the dot is a subview of the icon's holder; the relayout path
+// (relayoutLive) re-places it through the same tag lookup, so a live shape
+// drag moves dot and icon as one.
+// v1.3.8: 挂容器不挂图标——图标的圆角/圆盘裁剪（clipsToBounds）切不到它，
+// 整颗绿点完整压在图标右上角点上，一半在图标上、一半在外面。
+- (void)addRunningDotToHolder:(UIView *)holder {
+    // v1.3.7: 用布局定下的 self.iconSize 取尺寸（不用 icon.frame——它可能
+    // 带着入场动画的缩放 transform，读出来偏小）。
     CGFloat side = MAX(kWheelRunDotMin, self.iconSize * kWheelRunDotRatio);
     CGFloat total = side + kWheelRunDotRing * 2;
     // v1.3.6: the dot's centre sits exactly on the icon's top-right corner
@@ -501,7 +519,7 @@ static const NSInteger kWheelRunDotTag = 9405;
     dot.layer.borderColor = [UIColor colorWithWhite:1 alpha:.92].CGColor;
     dot.layer.borderWidth = kWheelRunDotRing;
     dot.userInteractionEnabled = NO;
-    [icon addSubview:dot];
+    [holder addSubview:dot];
 }
 
 - (NSInteger)arcOrdinalForIndex:(NSInteger)index {
@@ -594,8 +612,11 @@ static const NSInteger kWheelRunDotTag = 9405;
         if(self.outerRingLayer) self.outerRingLayer.opacity = 1;
         [CATransaction commit];
         for(UIImageView *image in self.iconViews) {
-            image.transform = CGAffineTransformIdentity;
             image.alpha = 1;
+        }
+        // v1.3.8: 预览没有弹入动画，容器直接落位（无缩放）。
+        for(UIView *holder in self.iconHolders) {
+            holder.transform = CGAffineTransformIdentity;
         }
         return;
     }
@@ -604,13 +625,15 @@ static const NSInteger kWheelRunDotTag = 9405;
     self.ringLayer.opacity = 1;
     if(self.outerRingLayer) self.outerRingLayer.opacity = 1;
     [CATransaction commit];
-    [self.iconViews enumerateObjectsUsingBlock:^(UIImageView *image, NSUInteger index, BOOL *stop) {
+    // v1.3.8: 入场动画/显隐打容器（图标和绿点作为整体缩放淡入）。
+    [self.iconHolders enumerateObjectsUsingBlock:^(UIView *holder, NSUInteger index, BOOL *stop) {
         [UIView animateWithDuration:.34 delay:index * .018
              usingSpringWithDamping:.62 initialSpringVelocity:.3
                             options:UIViewAnimationOptionAllowUserInteraction
                          animations:^{
-            image.transform = CGAffineTransformIdentity;
-            image.alpha = 1;
+            holder.transform = CGAffineTransformIdentity;
+            UIImageView *image = (index < self.iconViews.count) ? self.iconViews[index] : nil;
+            if(image) image.alpha = 1;
         } completion:nil];
     }];
 }
@@ -707,13 +730,16 @@ static const NSInteger kWheelRunDotTag = 9405;
     NSInteger count = self.iconViews.count;
     for(NSInteger i = 0; i < count; i++) {
         UIImageView *image = self.iconViews[i];
+        // v1.3.8: 缩放打容器——绿点跟着图标角一起长（同系统角标的按压行为）；
+        // 阴影留在图标自己的层上（轮廓跟着圆角走）。
+        UIView *holder = (i < (NSInteger)self.iconHolders.count) ? self.iconHolders[(NSUInteger)i] : nil;
         BOOL selected = (i == index);
         // Only the icon under the finger grows. Everything keeps normal
         // brightness, so the ring never looks dimmed.
         CGFloat scale = selected ? 1.5 : 1;
         [UIView animateWithDuration:.16 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                          animations:^{
-            image.transform = CGAffineTransformMakeScale(scale, scale);
+            if(holder) holder.transform = CGAffineTransformMakeScale(scale, scale);
             image.alpha = 1;
         } completion:nil];
         image.layer.shadowColor = UIColor.blackColor.CGColor;
@@ -743,6 +769,7 @@ static const NSInteger kWheelRunDotTag = 9405;
     self.previewMode = NO;
     if(!self.active) { [self teardown]; return; }
     UIView *view = self.view;
+    NSArray<UIView *> *holders = self.iconHolders;
     NSArray<UIImageView *> *icons = self.iconViews;
     CAShapeLayer *ring = self.ringLayer, *outer = self.outerRingLayer, *home = self.homeArcLayer;
     self.active = NO;
@@ -752,13 +779,18 @@ static const NSInteger kWheelRunDotTag = 9405;
     if(outer) outer.opacity = 0;
     home.opacity = 0;
     [CATransaction commit];
+    // v1.3.8: 退场缩放打容器（图标+绿点一起收）。
     [UIView animateWithDuration:.16 animations:^{
-        for(UIImageView *image in icons) { image.alpha = 0; image.transform = CGAffineTransformMakeScale(.7, .7); }
+        for(NSUInteger i = 0; i < holders.count; i++) {
+            holders[i].transform = CGAffineTransformMakeScale(.7, .7);
+            if(i < icons.count) icons[i].alpha = 0;
+        }
     } completion:^(BOOL finished) {
         [view removeFromSuperview];
     }];
     self.view = nil;
     self.iconViews = nil;
+    self.iconHolders = nil;
     self.ringLayer = nil;
     self.outerRingLayer = nil;
     self.homeArcLayer = nil;
