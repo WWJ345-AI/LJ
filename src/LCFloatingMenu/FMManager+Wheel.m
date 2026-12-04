@@ -387,7 +387,7 @@
     if(slider.tag==39 || slider.tag==62) {
         NSInteger companionTag=(slider.tag==39)?62:39;
         companion=(UISlider *)[self.settingsScreen viewWithTag:companionTag];
-        if(companion && companion.isKindOfClass(UISlider.class) && companion.tracking)
+        if([companion isKindOfClass:UISlider.class] && companion.tracking)
             outer=(NSInteger)round(companion.value);
     }
     NSArray *items=[self wheelItemsWithInner:inner outerCount:outer];
