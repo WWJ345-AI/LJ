@@ -782,7 +782,6 @@ static const NSInteger kWheelRunDotTag = 9405;
     if(!self.active) { [self teardown]; return; }
     UIView *view = self.view;
     NSArray<UIView *> *holders = self.iconHolders;
-    NSArray<UIImageView *> *icons = self.iconViews;
     CAShapeLayer *ring = self.ringLayer, *outer = self.outerRingLayer, *home = self.homeArcLayer;
     self.active = NO;
     [CATransaction begin];
@@ -792,10 +791,14 @@ static const NSInteger kWheelRunDotTag = 9405;
     home.opacity = 0;
     [CATransaction commit];
     // v1.3.8: 退场缩放打容器（图标+绿点一起收）。
+    // v1.3.11: 退场只把「容器」淡出收小——图标是容器的子视图、绿点挂在容器
+    // 上的外层，容器 alpha=0 时它们全部一起消失。此前只把 icons 的 alpha
+    // 打 0，绿点不在 icons 里、从不淡出，要等 removeFromSuperview 才跟着
+    // 整个 overlay 没掉——观感就是「图标都灭了绿点还亮着，最后一个走」。
     [UIView animateWithDuration:.16 animations:^{
-        for(NSUInteger i = 0; i < holders.count; i++) {
-            holders[i].transform = CGAffineTransformMakeScale(.7, .7);
-            if(i < icons.count) icons[i].alpha = 0;
+        for(UIView *holder in holders) {
+            holder.transform = CGAffineTransformMakeScale(.7, .7);
+            holder.alpha = 0;
         }
     } completion:^(BOOL finished) {
         [view removeFromSuperview];
