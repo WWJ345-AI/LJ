@@ -328,11 +328,10 @@
                             completion:^(BOOL done){[capsule removeFromSuperview];}];
                     }];
             }
-        // v1.3.2: Ended 块的 _panUsesDroplet（L380-394）与 _morphActive&&
-        // _morphDragging（L395-402）两个死分支已删——旗标永远为 NO / 抽屉打开
-        // 时微珠不接收触摸。兜底 else 现在是唯一路径：按松手时的拉动距离判定。
-        {
-            // === 没有抽屉跟手（减少动态效果，或抽屉造不出来）：按松手时的拉动距离判断 ===
+        } else {
+            // v1.3.2: 原此处的 _panUsesDroplet 与 _morphActive&&_morphDragging 两个
+            // 死分支已删（旗标永远为 NO / 抽屉打开时微珠不接收触摸）。兜底判定
+            // 是唯一路径：按松手时的拉动距离判断。
             CGFloat pulled=_panOriginalLeft?(p.x-_panStartPoint.x):(_panStartPoint.x-p.x);
             if(FMDrawerShouldOpenAfterPull(pulled,FMQuietPullDistance(FMOrbScale()),inwardV,finalVerticalDist,finalTotalDist)) {
                 if(!self.isOpen) {
@@ -347,8 +346,7 @@
         }
     }
     // v1.3.2: 函数尾部原有的 Cancelled/Failed 处理块已删——语法上不可达（函数
-    // 开头 L130-145 已对同样状态提前 return），其 droplet/morph 清理逻辑属于
-    // 死旗标链，一并删除。
+    // 开头已对同样状态提前 return），其 droplet/morph 清理逻辑属于死旗标链。
     } @finally {
         _panPreferences=(_isPanning || _dropletReleasePending)?FMSnapshot.values:nil;
         FMEndPreferenceSnapshot();
