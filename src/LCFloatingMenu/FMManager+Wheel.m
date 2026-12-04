@@ -41,46 +41,73 @@
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
         [idle addObject:@{@"icon":icon,@"title":app[@"title"]?:@"",@"payload":app}];
     }
-    // v1.3.2: 记忆补位——后台全划掉后 runningTasks 为空、live 段没人时，
-    // 按 wheelRecentKeys（轮盘自己的 MRU，FMRememberWheelApp 维护）把 idle
-    // 里的记忆项挪进 live 尾部：真在跑的任务依然优先，跑的不足额时记忆
-    // 顶上，弧上顺序恢复成划掉前的打开顺序（MRU 顺序即打开顺序）。
-    // 注意条目结构：live/idle 里装的是 @{icon,title,payload}，键在 payload 里。
-    if((NSInteger)live.count<want) {
-        id stored=[HostDefaults() objectForKey:Pref(@"wheelRecentKeys")];
-        NSArray *memory=[stored isKindOfClass:NSArray.class]?stored:@[];
-        if(memory.count) {
-            // 先算 idle 的记忆表（key → 条目），一次遍历避免 O(记忆×idle) 双重循环。
-            NSMutableDictionary<NSString *,NSDictionary *> *idleByKey=[NSMutableDictionary dictionary];
-            for(NSDictionary *item in idle) {
-                NSDictionary *app=item[@"payload"];
-                if(![app isKindOfClass:NSDictionary.class]) continue;
-                NSString *k=FMAppKey(app);
-                if([k isKindOfClass:NSString.class]&&k.length) idleByKey[k]=item;
-            }
-            for(NSString *key in memory) {
-                if((NSInteger)live.count>=want) break;
-                if(![key isKindOfClass:NSString.class]||!key.length) continue;
-                NSDictionary *item=idleByKey[key];
-                if(item) {
-                    [idleByKey removeObjectForKey:key];
-                    [live addObject:item];
-                }
+    // v1.3.6 重写排序：内圈整圈按轮盘 MRU 排——最近打开的居中，依次往两边
+    // 排开。展开方向：弧数组从上端排到下端（LCOrbitWheel 按序铺弧），所以
+    // 「居中向两边」= 从数组中点开始，先下侧再上侧交替放：中点放最近的，
+    // 然后第 1 新的放右边（中点+1）、第 2 新的放左边（中点-1），交替进行。
+    id stored=[HostDefaults() objectForKey:Pref(@"wheelRecentKeys")];
+    NSArray *memory=[stored isKindOfClass:NSArray.class]?stored:@[];
+    // key → 条目（idle 里的记忆表，供 MRU 链取条目）。
+    NSMutableDictionary<NSString *,NSDictionary *> *idleByKey=[NSMutableDictionary dictionary];
+    for(NSDictionary *item in idle) {
+        NSDictionary *app=item[@"payload"];
+        if(![app isKindOfClass:NSDictionary.class]) continue;
+        NSString *k=FMAppKey(app);
+        if([k isKindOfClass:NSString.class]&&k.length) idleByKey[k]=item;
+    }
+    // MRU 链：按记忆顺序铺（记忆头 = 最近），在跑但不在记忆里的插到链头（最新）。
+    NSMutableArray<NSDictionary *> *chain=[NSMutableArray array];
+    NSMutableSet<NSString *> *taken=[NSMutableSet set];
+    for(NSString *key in memory) {
+        if((NSInteger)chain.count>=want+8) break;
+        if(![key isKindOfClass:NSString.class]||!key.length) continue;
+        NSDictionary *item=idleByKey[key];
+        if(item && ![taken containsObject:key]) { [taken addObject:key]; [chain addObject:item]; continue; }
+        for(NSDictionary *running in live) {
+            NSDictionary *app=running[@"payload"];
+            if(![app isKindOfClass:NSDictionary.class]) continue;
+            NSString *rk=FMAppKey(app);
+            if([rk isKindOfClass:NSString.class]&&[rk isEqualToString:key]&&![taken containsObject:rk]) {
+                [taken addObject:rk];
+                [chain addObject:running];
+                break;
             }
         }
     }
-    // Running apps hold the middle of the arc and the idle ones take both ends,
-    // so the ring reads at a glance as "these are up, everything else is spare".
-    NSInteger liveUsed=MIN((NSInteger)live.count,want);
-    NSInteger total=MIN(want,liveUsed+(NSInteger)idle.count);
-    NSInteger prefix=(total-liveUsed)/2;
-    NSMutableArray *items=[NSMutableArray array];
-    NSInteger idleCursor=0;
-    for(NSInteger i=0;i<prefix&&idleCursor<(NSInteger)idle.count;i++)
-        [items addObject:idle[idleCursor++]];
-    for(NSInteger i=0;i<liveUsed;i++) [items addObject:live[i]];
-    while((NSInteger)items.count<total&&idleCursor<(NSInteger)idle.count)
-        [items addObject:idle[idleCursor++]];
+    for(NSInteger i=(NSInteger)live.count-1;i>=0;i--) {
+        NSDictionary *running=live[(NSUInteger)i];
+        NSDictionary *app=running[@"payload"];
+        NSString *rk=[app isKindOfClass:NSDictionary.class]?FMAppKey(app):nil;
+        if(rk.length && ![taken containsObject:rk]) { [taken addObject:rk]; [chain insertObject:running atIndex:0]; }
+    }
+    NSInteger chainUsed=MIN((NSInteger)chain.count,want);
+    // 弧序展开：最新（链头）放正中，链上后续交替右、左向外扩。
+    // ordered 就是弧数组（index 0 = 弧上端）：一次遍历直接归位，无洞。
+    NSMutableArray *items=[NSMutableArray arrayWithCapacity:chainUsed];
+    for(NSInteger i=0;i<chainUsed;i++) [items addObject:[NSNull null]];
+    {
+        NSInteger centre=chainUsed/2;
+        for(NSInteger i=0;i<chainUsed;i++) {
+            NSInteger slot;
+            if(i==0) slot=centre;                       // 最新居中
+            else if(i%2==1) slot=centre+(i+1)/2;         // 次新放右侧
+            else slot=centre-i/2;                        // 再次放左侧
+            if(slot<0) slot=0;
+            if(slot>=chainUsed) slot=chainUsed-1;
+            items[(NSUInteger)slot]=chain[(NSUInteger)i];
+        }
+    }
+    // 剩余名额：MRU 链不够 want 时，按抽屉列表顺序从两端补。
+    {
+        NSMutableArray<NSDictionary *> *rest=[NSMutableArray array];
+        for(NSDictionary *item in idle) {
+            BOOL inChain=NO;
+            for(NSDictionary *used in chain) if(used==item) { inChain=YES; break; }
+            if(!inChain) [rest addObject:item];
+        }
+        while((NSInteger)items.count<want && rest.count) [items insertObject:rest.firstObject atIndex:0],[rest removeObjectAtIndex:0];
+        while((NSInteger)items.count<want && rest.count) [items addObject:rest.lastObject],[rest removeLastObject];
+    }
     // v1.3.4: 第二圈。开关关着就到此为止（单圈）。开着时内圈消费剩下的 idle
     // 整体标 @"ring" 上外圈：收藏优先、其余按抽屉列表顺序（idle 本来就是
     // installedApps 顺序，把收藏提到前面），跳过内圈已有的（seen 已保证）。

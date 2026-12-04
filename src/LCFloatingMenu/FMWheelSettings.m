@@ -181,10 +181,12 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     [self add:[self switchRow:manager title:@"停手自动淡化" key:@"edgeHandleAutoFade" def:YES tag:58]
         to:rows group:FMWheelGroupFade];
     if(BoolPref(@"edgeHandleAutoFade",YES)) {
-        [self add:[self valueRow:manager title:@"停手多久淡化" key:@"edgeHandleFadeDelay" min:3 max:30 def:8 tag:59
+        // v1.3.6: 滑杆范围按反馈改短/放全——秒数 1-10（原 3-30 太长），
+        // 透明度 0-100%（原 0-60）。
+        [self add:[self valueRow:manager title:@"停手多久淡化" key:@"edgeHandleFadeDelay" min:1 max:10 def:3 tag:59
                             format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 秒",v];}]
             to:rows group:FMWheelGroupFade];
-        [self add:[self valueRow:manager title:@"淡化后的透明度" key:@"edgeHandleFadedAlpha" min:0 max:0.60 def:0.30 tag:60
+        [self add:[self valueRow:manager title:@"淡化后的透明度" key:@"edgeHandleFadedAlpha" min:0 max:1 def:0.30 tag:60
                             format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}]
             to:rows group:FMWheelGroupFade];
     }
@@ -278,7 +280,29 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     s.axis=UILayoutConstraintAxisVertical;
     s.alignment=UIStackViewAlignmentFill;
     [manager settingSwitch:s title:title key:key defaultValue:def tag:tag];
-    return s.arrangedSubviews.count?s.arrangedSubviews.lastObject:[UIView new];
+    UIView *row=s.arrangedSubviews.count?s.arrangedSubviews.lastObject:[UIView new];
+    // v1.3.6: 开关拨动后本页要原地重建（数量行跟着出现/消失）。FMManager 的
+    // switchChanged: 会写偏好并重建导航栈里的页面，但重建不到本子页——
+    // 这里自己再挂一个监听（在 manager 的处理器之后触发，偏好已写好）。
+    for(UIView *sub in row.subviews) {
+        if([sub isKindOfClass:UISwitch.class]) {
+            UISwitch *sw=(UISwitch *)sub;
+            __weak typeof(self) weakSelf=self;
+            [sw addTarget:weakSelf action:@selector(pageSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+            break;
+        }
+    }
+    return row;
+}
+
+// 本页开关的重建监听：偏好已被 FMManager 的 switchChanged: 写好，
+// 这里只负责把本页按新状态重建（保留展开的分组和滚动位置）。
+// 不亮预览（上版的教训：主动亮没有配套的收，会常驻盖住行）。
+- (void)pageSwitchChanged:(UISwitch *)sw {
+    NSInteger group=self.openGroup;
+    [self rebuild];
+    self.openGroup=group;
+    [self applyVisibilityAnimated:YES];
 }
 
 // ---- accordion

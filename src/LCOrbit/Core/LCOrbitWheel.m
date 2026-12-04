@@ -37,6 +37,9 @@ static const CGFloat kWheelOuterAngleShrink = .88;
 // dot with a thin white ring at the icon's top-right corner — the ring keeps
 // the dot readable on green wallpapers/icons, the dot scales with the icon
 // (6pt floor). No breathing animation: the wheel lives under a finger.
+// v1.3.6: the dot's CENTRE sits on the icon's top-right corner point —
+// half over the icon, half over the wallpaper, like an iOS notification
+// badge (the first cut was misread as "top-middle").
 static const CGFloat kWheelRunDotRatio = .28;
 static const CGFloat kWheelRunDotMin = 6.0;
 static const CGFloat kWheelRunDotRing = 1.5;
@@ -292,11 +295,12 @@ static const NSInteger kWheelRunDotTag = 9405;
         image.layer.cornerRadius = disc ? iconSize * .5 : iconSize * .24;
         image.center = [self iconCenterAtIndex:i];
         // v1.3.5: the running dot follows its icon's new size/position.
+        // v1.3.6: centre on the icon's top-right corner point.
         UIView *dot = [image viewWithTag:kWheelRunDotTag];
         if(dot) {
             CGFloat side = MAX(kWheelRunDotMin, iconSize * kWheelRunDotRatio);
             CGFloat total = side + kWheelRunDotRing * 2;
-            dot.frame = CGRectMake(iconSize - side, 0, total, total);
+            dot.frame = CGRectMake(iconSize - total * .5, -total * .5, total, total);
             dot.layer.cornerRadius = total * .5;
         }
     }
@@ -482,7 +486,9 @@ static const NSInteger kWheelRunDotTag = 9405;
 - (void)addRunningDotToIcon:(UIImageView *)icon {
     CGFloat side = MAX(kWheelRunDotMin, icon.frame.size.width * kWheelRunDotRatio);
     CGFloat total = side + kWheelRunDotRing * 2;
-    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(icon.frame.size.width - side, 0, total, total)];
+    // v1.3.6: the dot's centre sits exactly on the icon's top-right corner
+    // point — half over the icon, half over the wallpaper.
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(icon.frame.size.width - total * .5, -total * .5, total, total)];
     dot.tag = kWheelRunDotTag;
     dot.backgroundColor = [UIColor colorWithRed:.20 green:.78 blue:.28 alpha:1];
     dot.layer.cornerRadius = total * .5;

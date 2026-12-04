@@ -329,7 +329,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     if(!BoolPref(@"edgeHandleAutoFade",YES)) return;
     if(!_edgeHandleHandle || _edgeHandleIntent!=0 || _wheelActive) return;
     __weak typeof(self) weakSelf=self;
-    _edgeHandleFadeTimer=[NSTimer scheduledTimerWithTimeInterval:Clamp(FloatPref(@"edgeHandleFadeDelay",8),3,30)
+    // v1.3.6: 滑杆范围改 1-10 秒（原 3-30 太长，实际没人等 30 秒）。
+    _edgeHandleFadeTimer=[NSTimer scheduledTimerWithTimeInterval:Clamp(FloatPref(@"edgeHandleFadeDelay",3),1,10)
                                                         repeats:NO
                                                           block:^(NSTimer *t){ [weakSelf edgeHandleFade]; }];
 }
@@ -340,7 +341,9 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
 - (void)edgeHandleFade {
     if(!_edgeHandleHandle || _edgeHandleFaded || _edgeHandleIntent!=0 || _wheelActive) return;
     _edgeHandleFaded=YES;
-    CGFloat faded=MAX(.03,Clamp(FloatPref(@"edgeHandleFadedAlpha",.3),0,.6));
+    // v1.3.6: 淡化透明度上限放全（0-100%，原 0-60）；下限仍保 3%——低于 1%
+    // 系统会把视图从命中测试里剔除，把手就点不到了。
+    CGFloat faded=MAX(.03,Clamp(FloatPref(@"edgeHandleFadedAlpha",.3),0,1));
     UIView *handle=_edgeHandleHandle;
     [UIView animateWithDuration:.45 delay:0
                         options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionAllowUserInteraction
