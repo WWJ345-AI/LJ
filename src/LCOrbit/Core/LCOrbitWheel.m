@@ -34,16 +34,18 @@ static const CGFloat kWheelRingGap = 1.8;
 // columns; the axial air between a pair of rings opens up.
 static const CGFloat kWheelOuterAngleShrink = .88;
 // v1.3.5: the running-app dot. An item with @"running":@YES gets a green
-// dot with a thin white ring at the icon's top-right corner — the ring keeps
-// the dot readable on green wallpapers/icons, the dot scales with the icon
-// (6pt floor). No breathing animation: the wheel lives under a finger.
-// v1.3.6: the dot's CENTRE sits on the icon's top-right corner point —
-// half over the icon, half over the wallpaper, like an iOS notification
-// badge (the first cut was misread as "top-middle").
-static const CGFloat kWheelRunDotRatio = .28;
-static const CGFloat kWheelRunDotMin = 6.0;
+// dot with a thin white ring near the icon's top-right corner — the ring keeps
+// the dot readable on green wallpapers/icons, the dot scales with the icon.
+// No breathing animation: the wheel lives under a finger.
+// v1.3.8: the dot is a subview of the icon's HOLDER (not the icon view), so
+// the icon's own corner-radius clip (clipsToBounds) can never cut it.
+// v1.3.9: 按用户反馈改为「图标内部」的小点——圆心从角点向内收 25%（点径的
+// 一半再留点边），比例 0.28 → 0.22、下限 6 → 5：像系统 App Library 的
+// 运行点那样整个贴在图标右上角内侧，不再压到图标外面。
+static const CGFloat kWheelRunDotRatio = .22;
+static const CGFloat kWheelRunDotMin = 5.0;
 static const CGFloat kWheelRunDotRing = 1.5;
-// The dot's view tag, so relayoutLive can find it under its icon again.
+// The dot's view tag, so relayoutLive can find it under its holder again.
 static const NSInteger kWheelRunDotTag = 9405;
 
 @interface LCOrbitWheel ()
@@ -303,12 +305,13 @@ static const NSInteger kWheelRunDotTag = 9405;
         image.frame = holder.bounds;
         image.layer.cornerRadius = disc ? iconSize * .5 : iconSize * .24;
         // v1.3.5: the running dot follows its icon's new size/position.
-        // v1.3.6: centre on the icon's top-right corner point.
+        // v1.3.9: 圆心内收 25% 点径，整颗点贴在图标右上角内侧。
         UIView *dot = [holder viewWithTag:kWheelRunDotTag];
         if(dot) {
             CGFloat side = MAX(kWheelRunDotMin, iconSize * kWheelRunDotRatio);
             CGFloat total = side + kWheelRunDotRing * 2;
-            dot.frame = CGRectMake(iconSize - total * .5, -total * .5, total, total);
+            CGFloat inset = total * .25;
+            dot.frame = CGRectMake(iconSize - total + inset, inset - kWheelRunDotRing, total, total);
             dot.layer.cornerRadius = total * .5;
         }
     }
@@ -508,9 +511,10 @@ static const NSInteger kWheelRunDotTag = 9405;
     // 带着入场动画的缩放 transform，读出来偏小）。
     CGFloat side = MAX(kWheelRunDotMin, self.iconSize * kWheelRunDotRatio);
     CGFloat total = side + kWheelRunDotRing * 2;
-    // v1.3.6: the dot's centre sits exactly on the icon's top-right corner
-    // point — half over the icon, half over the wallpaper.
-    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(self.iconSize - total * .5, -total * .5, total, total)];
+    // v1.3.9: 圆心从角点向内收 25% 点径——整颗点贴在图标右上角内侧，
+    // 不再压到图标外面（像系统 App Library 的运行点）。
+    CGFloat inset = total * .25;
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(self.iconSize - total + inset, inset - kWheelRunDotRing, total, total)];
     dot.tag = kWheelRunDotTag;
     dot.backgroundColor = [UIColor colorWithRed:.20 green:.78 blue:.28 alpha:1];
     dot.layer.cornerRadius = total * .5;
