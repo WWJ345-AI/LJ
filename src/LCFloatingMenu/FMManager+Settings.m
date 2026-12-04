@@ -197,6 +197,12 @@
                 [self settingValueSlider:s title:@"保活时长" key:@"keepAliveMinutes" min:5 max:120 def:30 tag:29
                                   format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 分钟",v];}];
             }
+            // v1.3.2: 音乐保护两开关从死页（settingsPage:）搬到行为页——引擎
+            // LCOrbitAudioGuard 一直在读这两个键，此前开关锁在导航根不可达的
+            // 死页里，用户从来没见过它们。
+            [self settingSwitch:s title:@"回前台不打断音乐" key:@"audioGuardEnabled" defaultValue:YES tag:41];
+            [self settingSwitch:s title:@"最小化省电保护" key:@"audioSceneGuardEnabled" defaultValue:NO tag:42];
+            [self note:@"后台保活是主动放假音频让系统不冻结任务；音乐保护是收拾它的副作用——LC 修改版自带的 CZFKeepAlive 会注入每个 App，这两个开关防止保活回前台时把真音乐掐掉（游客内的拦截常开，不受开关控制）。" in:s];
         }
         [self section:@"屏幕与旋转" sub:@"开启后跟随设备自由进入横屏自适应，播放视频时可保持屏幕常亮防息屏。" in:s];
         UIView *sw1=[self switchRowWithTitle:@"左横屏自适应" key:@"unlockOrientation" defaultValue:YES tag:22];
@@ -215,7 +221,7 @@
         [self settingHapticSlider:s];
         [self spacer:s size:14];
         [self section:@"应用切换" sub:nil in:s];
-        UIView *sw4=[self switchRowWithTitle:@"最近打开的 App 置顶" key:@"recentAppsFirst" defaultValue:NO tag:20];
+        UIView *sw4=[self switchRowWithTitle:@"抽屉里最近使用的排前面" key:@"recentAppsFirst" defaultValue:NO tag:20];
         // 启动时自动打开上次退出或使用的页面（若在 LC 主页退出则停留在主页，在子 App 退出则打开子 App）
         UIView *sw7=[self switchRowWithTitle:@"启动上次选择的页面" key:@"autoLaunchLastApp" defaultValue:NO tag:26];
         UIView *sw5=[self switchRowWithTitle:@"切换前二次确认" key:@"confirm" defaultValue:YES tag:2];
@@ -238,11 +244,8 @@
         [self addRow:[self rowForTitle:@"清空日志" icon:@"trash" height:44 action:@selector(clearLogs)] height:44 to:s];
     }
 }
-- (void)openDIY { [self openSettings]; }
-- (void)openPerApp { [self openSettings]; }
-- (void)openManage { [self openSettings]; }
-- (void)backToSettings { [self openSettings]; }
-- (void)backToApps { [self closeSettings]; }
+// v1.3.2: openDIY/openPerApp/openManage/backToSettings/backToApps 五个转发方法
+// 已删除——全库零调用（导航结构 1.1.0 重构后的残留）。
 - (UIView *)switchRowWithTitle:(NSString *)title key:(NSString *)key defaultValue:(BOOL)def tag:(NSInteger)tag {
     UIView *row=[UIView new];
     row.translatesAutoresizingMaskIntoConstraints=NO;
@@ -313,7 +316,7 @@
     [self switchGestureRow:s];
     NSInteger gesture=[self switchGestureIndex];
     if(gesture==0) {
-        [self note:@"多任务开着时微珠不出现，用 LC 自带的后台切换；多任务关着时微珠照常当启动器用。本模式没有子设置。" in:s];
+        [self note:@"多任务开着时微珠不出现，用 LC 自带的后台切换；多任务关着时微珠照常当启动器用。本模式没有子设置。注意：这不是「关闭模块」——横屏、保活、音乐保护等功能照常，长按微珠仍可进设置。" in:s];
         return;
     }
     if(gesture==1) {
@@ -322,14 +325,14 @@
             @[@"hand.tap",@"轻点",@"打开抽屉栏（应用列表）"],
             @[@"arrow.up.arrow.down",@"上下滑",@"挪微珠，松手贴边"],
             @[@"hand.point.up.left",@"按住不动",@"震一下，松手开设置"]];
-        NSMutableArray *legendRows=[NSMutableArray array];
+        NSMutableArray<UIView *> *legendRows=[NSMutableArray array];
         for(NSArray *item in legend)
             [legendRows addObject:[self gestureLegendRow:item[0] title:item[1] detail:item[2]]];
         UIView *legendCard=FMCreateGroupedCard(legendRows,16);
         if(legendCard) [s addArrangedSubview:legendCard];
         [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
                              format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
-        // v1.3.1: 侧边栏调的就是微珠（形态/展开栏/透明度/回弹），所以只有选了
+        // v1.3.2: 侧边栏调的就是微珠（形态/展开栏/透明度/回弹），所以只有选了
         // 微珠才有这个入口；别的模式下微珠不在，调它没有意义。
         [self spacer:s size:10];
         [self addRow:FMSettingsNavigationRow(@"侧边栏",@"微珠形态、展开栏布局、透明度与回弹动画",nil,nil,self,@selector(openDock)) height:60 to:s];
@@ -367,11 +370,8 @@
                             format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}];
     }
     [self settingSwitch:s title:@"向内拉直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
-    // 1.1.5: how long the bead must be held before the buzz, and before a release
-    // opens the settings page. 0.05 s steps; the old fixed 0.35 s is the default,
-    // so nothing changes until the thumb moves.
-    [self settingValueSlider:s title:@"长按时长" key:@"holdOpenSeconds" min:0.10 max:2.00 def:0.35 tag:46
-                          format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.2f 秒",v];}];
+    // v1.3.2: 长按时长滑杆已去重——微珠分支与把手分支原来是同一个键 holdOpenSeconds
+    // 的两个滑杆；统一留在微珠分支，把手与微珠共用一个键，改一处两边都生效。
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
                       format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
     // v1.3: the shape in three decoupled dimensions — stretch, opening, bulge
@@ -450,9 +450,13 @@
     [s addArrangedSubview:l];
     UISlider *slider=[UISlider new];slider.minimumValue=min;slider.maximumValue=max;
     slider.value=FloatPref(key,def);slider.tag=tag;
-    if(tag==112) slider.continuous=NO; // One persisted write on release, not each frame.
+    // One persisted write on release, not each frame (tag 12's preview follows
+    // the thumb live in sliderChanged:, the write waits for appAlphaSliderReleased:).
+    if(tag==112||tag==12) slider.continuous=NO;
     slider.tintColor=FMAccent();
     [slider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
+    if(tag==12) [slider addTarget:self action:@selector(appAlphaSliderReleased:)
+      forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
     [self addRow:slider height:28 to:s];
 }
 // A slider that shows its value as text. Gesture and keep-alive settings are
@@ -582,40 +586,9 @@
     [stack addArrangedSubview:heading];
     if(sub.length) [self note:sub in:stack];
 }
-- (void)settingsPage:(UIStackView*)s {
-    // The page is being rebuilt: a wheel left over from a slider is stale.
-    [self hideWheelPreview];
-    // v1.3.1: 侧边栏入口跟着微珠模式走（gestureSettingsInStack 里），这里不再单放。
-    [self section:@"基础交互" sub:nil in:s];
-    [self settingSwitch:s title:@"最近打开的 App 置顶"
-                 key:@"recentAppsFirst" defaultValue:NO tag:20];
-    [self settingHapticSlider:s];
-    [self settingSwitch:s title:@"切换前二次确认" key:@"confirm" defaultValue:YES tag:2];
-    [self spacer:s size:10];
-    [self gestureSettingsInStack:s];
-    if(FMHostUI()) {
-        [self spacer:s size:10];
-        [self section:@"后台保活" sub:@"切到后台时循环播放一段听不见的音频，让系统认为 LC 还在工作，从而不挂起多任务任务。前台完全不播。" in:s];
-        [self settingSwitch:s title:@"后台保活" key:@"keepAliveEnabled" defaultValue:NO tag:28];
-        [self settingValueSlider:s title:@"保活时长" key:@"keepAliveMinutes" min:5 max:60 def:30 tag:29
-                          format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 分钟",v];}];
-        [self settingSwitch:s title:@"看门狗" key:@"keepAliveWatchdog" defaultValue:YES tag:30];
-        [self spacer:s size:10];
-        [self section:@"音乐保护" sub:@"音乐在 LC 回前台时停掉的真正原因：LC 修改版自带的 CZFKeepAlive 保活插件也会注入到游客 App 里，它在游客“回前台”时把游客自己的音频会话关掉。插件在游客 App 里会拦下这一步（常开，不用设置）。下面的开关只管 LC 本体：回前台时不去关音频会话，并把前后台音频动作记进日志。" in:s];
-        [self settingSwitch:s title:@"回前台不打断音乐" key:@"audioGuardEnabled" defaultValue:YES tag:41];
-        [self settingSwitch:s title:@"最小化省电保护" key:@"audioSceneGuardEnabled" defaultValue:NO tag:42];
-    }
-    [self spacer:s size:10];
-    [self diyPage:s];
-    [self spacer:s size:10];
-    [self managePage:s];
-    [self spacer:s size:10];
-    [self perAppPage:s];
-    [self spacer:s size:10];
-    [self section:@"诊断" sub:nil in:s];
-    [self addRow:[self rowForTitle:@"导出诊断日志" icon:@"square.and.arrow.up" height:44 action:@selector(exportLogs)] height:44 to:s];
-    [self addRow:[self rowForTitle:@"清空日志" icon:@"trash" height:44 action:@selector(clearLogs)] height:44 to:s];
-}
+// v1.3.2: settingsPage: 已删除——唯一调用点是 buildPanel 的 page≠@"apps" 分支，
+// 而 page 全库只会是 apps/settings 且 settings 时面板必然关闭，从 1.1.0 起就
+// 不可达（注释原话）。音乐保护两开关已搬到行为页活页。
 
 - (void)appearanceModeSegmentChanged:(UISegmentedControl *)control {
     NSInteger mode=control.selectedSegmentIndex;
@@ -630,13 +603,26 @@
     });
 }
 - (void)appearanceModeControl:(UIStackView *)stack {
+    // v1.3.2: 三段控件入卡——原先裸行（无底色无圆角）与 behavior 页的卡片
+    // 风格不一致，统一卡片化。
     NSArray *titles=@[@"跟随系统",@"日间模式",@"夜间模式"];
     UISegmentedControl *control=[[UISegmentedControl alloc] initWithItems:titles];
     NSInteger selected=[HostDefaults() integerForKey:Pref(@"appearanceMode")];
     control.selectedSegmentIndex=(selected>=0 && selected<=2)?selected:0;
     control.accessibilityLabel=@"日间与夜间外观模式";
     [control addTarget:self action:@selector(appearanceModeSegmentChanged:) forControlEvents:UIControlEventValueChanged];
-    [self addRow:control height:38 to:stack];
+    UIView *holder=[UIView new];
+    holder.translatesAutoresizingMaskIntoConstraints=NO;
+    [holder.heightAnchor constraintEqualToConstant:60].active=YES;
+    [holder addSubview:control];
+    [NSLayoutConstraint activateConstraints:@[
+        [control.leadingAnchor constraintEqualToAnchor:holder.leadingAnchor constant:16],
+        [control.trailingAnchor constraintEqualToAnchor:holder.trailingAnchor constant:-16],
+        [control.centerYAnchor constraintEqualToAnchor:holder.centerYAnchor]
+    ]];
+    UIView *card=FMCreateGroupedCard(@[holder],16);
+    if(card) [stack addArrangedSubview:card];
+    else [self addRow:control height:38 to:stack];
 }
 - (void)themeColorChanged:(UIColorWell *)well {
     BOOL dark=well.tag==201;
@@ -654,10 +640,11 @@
     } else [self draw];
     FMLog(@"theme-color",[NSString stringWithFormat:@"%@=%@",dark?@"dark":@"light",hex]);
 }
-- (void)customThemeColorRow:(UIStackView *)stack title:(NSString *)title dark:(BOOL)dark {
+- (void)customThemeColorRow:(UIView **)outRow title:(NSString *)title dark:(BOOL)dark {
+    // v1.3.2: 行构建抽出来供 diyPage 打包成一张卡（原来自带 13 圆角底色、
+    // 与全页卡片风格不一致）。
     UIView *row=[UIView new];
-    row.backgroundColor=FMThemeColor(FMColorSurface);
-    row.layer.cornerRadius=13;
+    row.translatesAutoresizingMaskIntoConstraints=NO;
     UILabel *label=[self label:title size:14 weight:UIFontWeightMedium];
     label.translatesAutoresizingMaskIntoConstraints=NO;
     [row addSubview:label];
@@ -671,22 +658,31 @@
       forControlEvents:UIControlEventValueChanged];
     [row addSubview:well];
     [NSLayoutConstraint activateConstraints:@[
-        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14],
+        [row.heightAnchor constraintEqualToConstant:54].active=YES,
+        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16],
         [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [well.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-12],
+        [well.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
         [well.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [well.widthAnchor constraintEqualToConstant:64],
         [well.heightAnchor constraintEqualToConstant:42],
         [label.trailingAnchor constraintLessThanOrEqualToAnchor:well.leadingAnchor constant:-8]
     ]];
     if(dark) self.darkColorWell=well; else self.lightColorWell=well;
-    [self addRow:row height:54 to:stack];
+    if(outRow) *outRow=row;
 }
 - (void)diyPage:(UIStackView*)s {
     [self section:@"自定义主题配色"
         sub:@"日间与夜间分别选择颜色，菜单会自动生成配套颜色。" in:s];
-    [self customThemeColorRow:s title:@"日间主题色" dark:NO];
-    [self customThemeColorRow:s title:@"夜间主题色" dark:YES];
+    UIView *lightRow=nil,*darkRow=nil;
+    [self customThemeColorRow:&lightRow title:@"日间主题色" dark:NO];
+    [self customThemeColorRow:&darkRow title:@"夜间主题色" dark:YES];
+    // v1.3.2: 两行合一张卡（清透卡片风格与全页统一，替换各自的 13 圆角底色）。
+    UIView *colorCard=FMCreateGroupedCard(@[lightRow,darkRow].count?[lightRow,darkRow]:@[],16);
+    if(colorCard) [s addArrangedSubview:colorCard];
+    else {
+        if(lightRow) [self addRow:lightRow height:54 to:s];
+        if(darkRow) [self addRow:darkRow height:54 to:s];
+    }
 }
 - (void)openDock {
     FMDockSettingsController *controller=[FMDockSettingsController new];
@@ -1023,7 +1019,8 @@
     }
     NSString *key=nil;
     switch(sw.tag) {
-        case 1:key=@"haptic";break;
+        // v1.3.2: case 1（haptic，已由触觉滑杆 tag 113 接管）与 case 27
+        // （adaptiveActivePreviewOnly，全库无 tag:27 开关）两个死分支已删。
         case 2:key=@"confirm";break;
         case 3:key=@"showRestart";break;
         case 7:key=[@"override." stringByAppendingString:GuestID()];break;
@@ -1033,7 +1030,6 @@
         case 23:key=@"keepScreenAwake";break;
         case 24:key=@"lockBanRightLandscape";break;
         case 26:key=@"autoLaunchLastApp";break;
-        case 27:key=@"adaptiveActivePreviewOnly";break;
         case 28:key=@"keepAliveEnabled";break;
         case 41:key=@"audioGuardEnabled";break;
         case 42:key=@"audioSceneGuardEnabled";break;
@@ -1093,12 +1089,21 @@
         return;
     }
     if(slider.tag!=12) return;
-    SetPref([@"appAlpha." stringByAppendingString:GuestID()],@(slider.value));
-    [self refreshOrbPreview];
-    CGFloat alpha=BoolPref([@"override." stringByAppendingString:GuestID()],NO)?
-        FloatPref([@"appAlpha." stringByAppendingString:GuestID()],FloatPref(@"idleAlpha",.72)):
-        FloatPref(@"idleAlpha",.72);
+    // v1.3.2: 拖动中只实时预览（不写偏好、不刷新整个预览视图），落手才持久化。
+    // 旧实现每帧 SetPref 写 UserDefaults + refreshOrbPreview 重建预览，与触觉
+    // 滑杆「只在 release 写」的策略相悖。
+    CGFloat alpha=Clamp(slider.value,.20,1);
     self.orb.alpha=alpha;
+    return;
+}
+// The per-app opacity slider's thumb has landed: persist and refresh the preview once.
+- (void)appAlphaSliderReleased:(UISlider*)slider {
+    if(slider.tag!=12) return;
+    CGFloat alpha=Clamp(slider.value,.20,1);
+    slider.value=alpha;
+    SetPref([@"appAlpha." stringByAppendingString:GuestID()],@(alpha));
+    [self refreshOrbPreview];
+    FMLog(@"per-app-setting",[NSString stringWithFormat:@"appAlpha=%.2f",alpha]);
 }
 // Settle the haptic strength slider: snap to the 5% grid, store it, preview it.
 - (void)hapticSliderReleased:(UISlider*)slider {
@@ -1157,7 +1162,8 @@
     badge.translatesAutoresizingMaskIntoConstraints=NO;
     badge.layer.cornerRadius=8;
     badge.layer.masksToBounds=YES;
-    badge.backgroundColor=[UIColor colorWithRed:255/255.0 green:59/255.0 blue:48/255.0 alpha:1.0];
+    // v1.3.2: 与下方文字同用 systemRed（原硬编码 RGB 在暗色下与文字红不一致）。
+    badge.backgroundColor=UIColor.systemRedColor;
     [button addSubview:badge];
     
     UIImageSymbolConfiguration *config=[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];

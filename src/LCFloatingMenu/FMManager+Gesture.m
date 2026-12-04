@@ -12,49 +12,17 @@
     FMLog(@"settings-gesture",@"panel-long-press");
     [self openSettings];
 }
+// v1.3.2: 水滴跟手整链已删——_dropletPullLink 这套 CADisplayLink 只会由
+// updateDropletPull:（死旗标分支）创建，自 v1.3 起从未运行。stopDropletPull
+// 保留空壳（detachFromScene 等外部清理点还在调用，恒为空操作）；
+// updateDropletPull:/dropletPullFrame:/applyDropletPull: 一并删除。
+// cancelDropletInteraction 的守卫恒真（两者恒 NO），函数体已清空为直接 return。
 - (void)stopDropletPull {
-    [_dropletPullLink invalidate];
-    _dropletPullLink=nil;
-    _dropletReleasePending=NO;_dropletReleaseFrames=0;
-    if(!_isPanning) _panPreferences=nil;
 }
 - (void)cancelDropletInteraction {
-    if(!_dropletPullLink && !_dropletReleasePending) return;
-    _isPanning=NO;
-    [self restoreDropletToOriginalAnimated:NO];
-    _panOrb=nil;
-}
-// Raw touch callbacks only save the latest position after the first frame.
-// Rebuilding native-glass masks more often than the display cannot show more motion.
-- (void)updateDropletPull:(CGFloat)pull offsetY:(CGFloat)offsetY {
-    _dropletPullTarget=pull;_dropletOffsetTarget=offsetY;
-    if(_dropletPullLink) return;
-    [self applyDropletPull:pull offsetY:offsetY];
-    _dropletPullShown=pull;_dropletOffsetShown=offsetY;
-    if(pull<=0) return;
-    _dropletPullLink=[CADisplayLink displayLinkWithTarget:self selector:@selector(dropletPullFrame:)];
-    [_dropletPullLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-}
-- (void)dropletPullFrame:(CADisplayLink *)link {
-    if(link && link!=_dropletPullLink) return;
-    if(self.orb!=_panOrb || !self.window || self.settingsWindow || self.isOpen ||
-       (!_isPanning && !_dropletReleasePending)) {
-        [self stopDropletPull];
-        return;
-    }
-    FMBeginPreferenceSnapshotUsingValues(_panPreferences);
-    @try {
-        if(_dropletPullTarget!=_dropletPullShown || _dropletOffsetTarget!=_dropletOffsetShown) {
-            [self applyDropletPull:_dropletPullTarget offsetY:_dropletOffsetTarget];
-            _dropletPullShown=_dropletPullTarget;_dropletOffsetShown=_dropletOffsetTarget;
-        }
-        // The first tick follows the final path's commit; one displayed frame
-        // separates it from the next tick's menu build, including Began -> Ended flicks.
-        if(_dropletReleasePending && ++_dropletReleaseFrames>=2) {
-            [self stopDropletPull];
-            [self openDrawerFromDroplet];
-        }
-    } @finally { FMEndPreferenceSnapshot(); }
+    return;
+    // 死链清理（_dropletPullLink/_dropletReleasePending 恒 NO/nil）：
+    // _isPanning=NO; [self restoreDropletToOriginalAnimated:NO]; _panOrb=nil;
 }
 // The 1.0.13 pull stretches just the handle; the drawer waits for release.
 - (void)applyDropletPull:(CGFloat)pull offsetY:(CGFloat)offsetY {
@@ -160,10 +128,8 @@
         _panPreferences=FMSnapshot.values;
         // With Reduce Motion nothing follows the finger: a long enough pull
         // opens the drawer once it is let go.
-        BOOL capsule=FMOrbHandleIsCapsule();
-        BOOL adaptive=[self usesAdaptiveDrawer];
-        _panUsesDroplet=!adaptive && !capsule && BoolPref(@"orbDropletPull",NO) && !UIAccessibilityIsReduceMotionEnabled();
-        _panUsesMorph=!adaptive && capsule && !UIAccessibilityIsReduceMotionEnabled();
+        // v1.3.2: _panUsesDroplet/_panUsesMorph 死旗标链已删——Began 里先算后清，
+        // 自 v1.3 起永远为 NO，水滴跟手/微珠长抽屉两分支不可达（自适应抽屉接棒）。
         [self.orb.layer removeAllAnimations];
         UIView *glass=[self.orb viewWithTag:9202];
         [glass.layer.mask removeAnimationForKey:@"fm.droplet.return"];
@@ -184,8 +150,6 @@
         // bead, sideways opens the wheel. The press timer stays valid until that
         // decision, so trembling on the bead is still a hold.
         _panPending=YES;
-        _panUsesDroplet=NO;
-        _panUsesMorph=NO;
         [self cancelOrbFade];
         self.orbFaded=NO;
         self.orb.alpha=1;
@@ -281,23 +245,10 @@
             [self.orb viewWithTag:9204].alpha=0;
             [CATransaction commit];
             self.orb.center=CGPointMake(Clamp(p.x,minX,maxX),Clamp(p.y,minY,maxY));
-            
-        } else if(_panUsesDroplet) {
-            CGFloat pull=FMDropletPullDistance(inwardDist,FMOrbScale());
-            if(_panIsInwardPull || _dropletPullLink)
-                [self updateDropletPull:pull offsetY:(p.y-_panStartPoint.y)*.14];
-            // No haptic while the pull crosses the trigger distance: the drawer has not
-            // opened yet, and buzzing here as well as on release reads as two taps.
-        } else if(_panUsesMorph && (_morphActive || (_panIsInwardPull && [self beginDrawerDragFromBead]))) {
-            // === 抽屉从微珠里长出来，内侧边与手指一比一 ===
-            [self applyMorphProgress:FMRubberProgress(inwardDist/_morphTravel)];
-        } else if(_panUsesMorph && !_panIsInwardPull) {
-            // Not pulling inward yet: the bead stays exactly where it is.
-        } else {
-            // No drawer follows the finger (Reduce Motion, or none could be built):
-            // the pull is judged when the finger lifts.
-            _panUsesMorph=NO;
+
         }
+        // v1.3.2: _panUsesDroplet（水滴跟手）与 _panUsesMorph（微珠长抽屉）两个
+        // Changed 死分支已删——旗标永远为 NO（见 Began 块注释）。
     } else if(g.state==UIGestureRecognizerStateEnded) {
         _isPanning=NO;
         _panPending=NO;
@@ -377,30 +328,10 @@
                             completion:^(BOOL done){[capsule removeFromSuperview];}];
                     }];
             }
-        } else if(_panUsesDroplet) {
-            CGFloat inward=_panOriginalLeft?p.x-_panStartPoint.x:_panStartPoint.x-p.x;
-            CGFloat pull=FMDropletPullDistance(inward,FMOrbScale());
-            BOOL tap=finalTotalDist<6 && _panMaxInwardDist<6 && _panMaxVerticalDist<6;
-            BOOL open=pull>=36*FMOrbScale() || (inwardV>180 && inward>0 && finalVerticalDist<60) || tap;
-            if(open) {
-                if(pull>0 && !tap) {
-                    [self updateDropletPull:pull offsetY:(p.y-_panStartPoint.y)*.14];
-                    // Always flush the precise release endpoint, even if input
-                    // arrived between display ticks or omitted Changed entirely.
-                    [self applyDropletPull:pull offsetY:_dropletOffsetTarget];
-                    _dropletPullShown=pull;_dropletOffsetShown=_dropletOffsetTarget;
-                    _dropletReleasePending=YES;_dropletReleaseFrames=0;
-                } else [self openDrawerFromDroplet];
-            } else [self restoreDropletToOriginalAnimated:YES];
-        } else if(_morphActive && _morphDragging) {
-            // === 抽屉跟手松开：拉得够远、或甩得够快就展开，否则收回 ===
-            CGFloat pulled=_panOriginalLeft?(p.x-_panStartPoint.x):(_panStartPoint.x-p.x);
-            // The drawer only follows a pull of several points, so letting go near where the finger
-            // started means it was pulled back: that closes it, it is not a tap.
-            BOOL open=FMDrawerShouldOpenAfterPull(pulled,_morphCommit,inwardV,finalVerticalDist,CGFLOAT_MAX);
-            if(open) [self commitDrawerOpen];
-            [self settleDrawerMorphOpen:open velocity:inwardV/_morphTravel];
-        } else {
+        // v1.3.2: Ended 块的 _panUsesDroplet（L380-394）与 _morphActive&&
+        // _morphDragging（L395-402）两个死分支已删——旗标永远为 NO / 抽屉打开
+        // 时微珠不接收触摸。兜底 else 现在是唯一路径：按松手时的拉动距离判定。
+        {
             // === 没有抽屉跟手（减少动态效果，或抽屉造不出来）：按松手时的拉动距离判断 ===
             CGFloat pulled=_panOriginalLeft?(p.x-_panStartPoint.x):(_panStartPoint.x-p.x);
             if(FMDrawerShouldOpenAfterPull(pulled,FMQuietPullDistance(FMOrbScale()),inwardV,finalVerticalDist,finalTotalDist)) {
@@ -414,17 +345,10 @@
                 [self scheduleOrbFade];
             }
         }
-    } else if(g.state==UIGestureRecognizerStateCancelled || g.state==UIGestureRecognizerStateFailed) {
-        _isPanning=NO;
-        _panPending=NO;
-        if(_panIsRepositioning) [self drawOrb];
-        else if(_panUsesDroplet) [self restoreDropletToOriginalAnimated:NO];
-        else if(_morphActive && _morphDragging) [self settleDrawerMorphOpen:NO velocity:0];
-        else {
-            if(_dropletPanelPrepared) [self removePanel];
-            [self scheduleOrbFade];
-        }
     }
+    // v1.3.2: 函数尾部原有的 Cancelled/Failed 处理块已删——语法上不可达（函数
+    // 开头 L130-145 已对同样状态提前 return），其 droplet/morph 清理逻辑属于
+    // 死旗标链，一并删除。
     } @finally {
         _panPreferences=(_isPanning || _dropletReleasePending)?FMSnapshot.values:nil;
         FMEndPreferenceSnapshot();

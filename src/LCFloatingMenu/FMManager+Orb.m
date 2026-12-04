@@ -246,8 +246,6 @@
     if(BoolPref(@"idleFade",YES)) {
         [self scheduleOrbFade];
     }
-    UIButton *orb=self.orb;
-    (void)orb;
     // A one-shot timer proved unreliable here: it could be cancelled, or never run,
     // while the finger rested on the bead. A display link ticks every frame instead,
     // so the hold is measured against the clock rather than against a queued block.

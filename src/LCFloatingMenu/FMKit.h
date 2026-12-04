@@ -36,7 +36,7 @@
 #endif
 
 // 版本号只在这里改；build\build-win.ps1 会读它命名输出目录。提交号由脚本从 git 自动嵌入。
-#define FM_MENU_VERSION @"1.3.2"
+#define FM_MENU_VERSION @"1.3.3"
 #ifndef FM_BUILD_COMMIT
 #define FM_BUILD_COMMIT @"unknown"
 #endif
@@ -81,6 +81,8 @@ extern BOOL FMHasStagedPreferences(void);
 extern void FMCommitStagedPreferences(void);
 extern NSString *AppPref(void);
 extern void FMRememberOpenedApp(NSDictionary *app);
+// v1.3.2: 轮盘自己的 MRU 记忆（wheelRecentKeys），独立于抽屉的 recentOpenedAppKeys。
+extern void FMRememberWheelApp(NSDictionary *task);
 extern void FMLog(NSString *event, NSString *detail);
 extern NSArray<NSDictionary*> *InstalledApps(void);
 extern NSArray<NSDictionary*> *FMInstalledAppsSnapshot;
@@ -191,16 +193,14 @@ extern UIColor *FMOrbLineColor(void);
 extern void FMApplyOrbLineTint(UIView *line,UIColor *color);
 extern void FMApplyOrbLineRest(UIView *line);
 extern void FMApplyOrbLineAnimation(UIView *line, BOOL redBreathing, BOOL blueBreathing);
-extern UIColor *FMSeparatorColor(void);
+// v1.3.2: FMSeparatorColor 已删（全库零调用，被 FMMakeGlowSeparator 取代）。
 extern UIView *FMMakeGlowSeparator(CGRect frame);
 extern UIView *FMOrbLine(CGRect bounds, BOOL docksLeft);
 extern void FMSwizzle(Class cls, SEL orig, SEL swiz);
 extern BOOL FMShouldEnforceScreenAwake(void);
-extern void FMEnsureWindowOrientationLayout(void);
 extern UIInterfaceOrientationMask FMCurrentSupportedOrientations(UIViewController *vc);
 extern UIInterfaceOrientationMask FMHooked_appDelegate_supportedInterfaceOrientations(id self, SEL _cmd, UIApplication *application, UIWindow *window);
 extern void FMHookAppDelegate(id<UIApplicationDelegate> delegate);
-extern void FMEnsureWindowOrientationLayout(void);
 extern void FMInstallOrientationHooks(void);
 extern void FMApplyNavigationTheme(UINavigationController *nav);
 extern UIView *FMGlassContent(UIView *surface);
@@ -213,6 +213,14 @@ extern UIImage *FMGuestIconSized(NSDictionary *app, CGFloat pixels);
 // 1.1.4 diagnostics: the system's own timestamps (same clock as CACurrentMediaTime)
 // for the finger landing on and leaving this bead, recorded before the control acts.
 @property(nonatomic,assign) CFTimeInterval fmTouchBeganAt, fmTouchEndedAt;
+@end
+
+// 侧滑轮盘把手的热区：判定范围跟随胶囊实际形状（凸出宽度/长度滑杆的实时值），
+// 外扩一圈容错（沿边 ±12、向屏幕内 +14、贴边侧不加），不再固定 60×120。
+// 与 edgeHandleBuildVisualInView 同源取形（同键、同 FMHandleMetricsFor/FMHandleFrameSize），
+// 调滑杆时热区与胶囊同步缩放。
+@interface FMEdgeHandleHitView : UIView
+@property(nonatomic,assign) BOOL docksLeft;
 @end
 
 // 关闭按钮：视觉图标尺寸不变，仅向左下扩大点击热区（贴右上角的 xmark 更容易命中）。
@@ -262,7 +270,7 @@ extern NSDictionary *FMDockOption(NSString *key,NSString *title);
 extern CGFloat FMDockStoredValue(NSDictionary *option);
 extern NSString *FMDockValueText(NSDictionary *option,CGFloat value);
 extern UILabel *FMDockLabelWithWeight(NSString *text,CGFloat size,UIFontWeight weight,UIColor *color);
-extern UILabel *FMDockLabel(NSString *text,CGFloat size,UIColor *color);
+// v1.3.2: FMDockLabel 已删（全库零调用，FMDockLabelWithWeight 直接用）。
 extern CGFloat FMDockCardRadius(void);
 extern UIView *FMDockRow(UIView *content,CGFloat padding,BOOL separator,CGFloat minHeight);
 extern UIView *FMDockCard(UIStackView *rows);
@@ -281,14 +289,9 @@ extern UIView *FMDockCard(UIStackView *rows);
 - (void)setOpen:(BOOL)open animated:(BOOL)animated;
 - (void)replay;
 @end
-extern CGFloat FMDropletPullDistance(CGFloat inward,CGFloat scale);
-extern UIImage *FMWheelIconForTask(NSDictionary *task);
-extern CGFloat FMBadgeCornerInset(CGFloat size,CGFloat side);
-extern UIView *FMRunningBreathingLight(CGFloat size);
-extern void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL current);
-extern BOOL sHasAttemptedAutoLaunch;
-extern CGFloat FMDropletPullDistance(CGFloat inward,CGFloat scale);
-extern UIImage *FMWheelIconForTask(NSDictionary *task);
+// v1.3.2: 原此处的六个 extern 重复声明块（FMDropletPullDistance/FMWheelIconForTask/
+// FMBadgeCornerInset/FMRunningBreathingLight/FMDrawAppIcon/sHasAttemptedAutoLaunch，
+// 与上方逐字相同）已删；FMDropletPullDistance 随死旗标链整体删除。
 extern CGFloat FMBadgeCornerInset(CGFloat size,CGFloat side);
 extern UIView *FMRunningBreathingLight(CGFloat size);
 extern void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL current);

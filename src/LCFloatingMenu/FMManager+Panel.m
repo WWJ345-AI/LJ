@@ -296,23 +296,11 @@
     if(!reveal && FMPopMode()==2) _popStarted=NO;
     FMPopItems(items,dividers,self.left,reveal);
 }
-// Prepare the release-only drawer during the pull, without showing or enabling it.
-- (void)prepareDropletDrawer {
-    if(self.panel || self.settingsWindow || !self.orb) return;
-    self.page=@"apps";
-    [self loadAppsScroll];
-    self.apps=InstalledAppsCached();
-    [self buildPanel];
-    if(!self.panel) return;
-    _dropletPanelPrepared=YES;
-    self.panel.hidden=YES;self.dismissLayer.hidden=YES;
-    self.panel.userInteractionEnabled=NO;self.dismissLayer.userInteractionEnabled=NO;
-    [self.panel layoutIfNeeded];
-    [self.appsScroll layoutIfNeeded];
-    [self.overlayView bringSubviewToFront:self.orb];
-}
+// v1.3.2: prepareDropletDrawer 与 beginDrawerDragFromBead 已删——唯一调用点
+// 在 Gesture.m 死旗标分支（水滴跟手/微珠长抽屉），自 v1.3 起不可达。
+// openDrawerFromDroplet 保留（Ended 兜底分支在 _dropletPanelPrepared 时调用；
+// 现在无人再预先准备，恒走 toggle 兜底），_panUsesDroplet 死读取一并删除。
 - (void)openDrawerFromDroplet {
-    if(!_dropletPanelPrepared) [self prepareDropletDrawer];
     if(!_dropletPanelPrepared) {
         [self restoreDropletToOriginalAnimated:NO];
         if(!self.isOpen) [self toggle];
@@ -320,34 +308,9 @@
     }
     _dropletPanelPrepared=NO;
     self.orb.alpha=0;
-    if(_panUsesDroplet) [self applyDropletPull:0 offsetY:0];
     [self rememberCurrentApp];
     [self commitDrawerOpen];
     [self slideDropletDrawerOpen];
-}
-// Builds the drawer behind the bead the moment the pull starts. NO means the
-// drawer cannot be shown (no room, a settings window): the droplet carries on.
-- (BOOL)beginDrawerDragFromBead {
-    if(FMPopMode()==2 || self.isOpen || self.settingsWindow || !self.orb) return NO;
-    [self cancelOrbFade];
-    self.page=@"apps";
-    [self loadAppsScroll];
-    self.apps=InstalledAppsCached();
-    [self rememberCurrentApp];
-    [self buildPanel];
-    if(![self prepareDrawerMorph]) {
-        [self removePanel];
-        return NO;
-    }
-    _morphActive=YES;_morphDragging=YES;_morphOpening=YES;_morphFromBead=YES;
-    _morphBeadAlpha=1;
-    _popRevealed=NO;_popStarted=NO;
-    [self.orb.layer removeAnimationForKey:@"opacity"];
-    self.panel.userInteractionEnabled=NO;
-    self.dismissLayer.userInteractionEnabled=NO;
-    [self.overlayView bringSubviewToFront:self.orb];
-    [self applyMorphProgress:0];
-    return YES;
 }
 // Hides or restores the drawer contents without touching the material backing,
 // so the shell can land first and the items pop in afterwards. The panel is
@@ -579,8 +542,9 @@
     CGFloat target=small?(compact?MIN(566,top+bottom+MAX(1,MIN(appCount,5))*65+18):
         top+bottom+MAX(1,MIN(appCount,5))*([self appRowHeight]+4)):610;
     if(small) target=MAX(target,top+bottom+(compact?63:[self appRowHeight]));
-    if([self.page isEqualToString:@"manage"]) target=620;
-    if([self.page isEqualToString:@"diy"]) target=675;
+    // v1.3.2: manage/diy 高度分支已删——page 全库只会是 apps（settingsPage:
+    // 死页删除后唯一非 apps 赋值只剩 settings，而 settings 时面板必然关闭，
+    // buildPanel 只在 page==apps 时可达）。
     CGFloat ph=MIN(available/actualScale,target);
     if(!isfinite(ph) || ph<=0 || !isfinite(pw) || pw<=0) return;
     if(hostUI && small) {
@@ -685,15 +649,9 @@
             self.appsScrollRestorePending=NO;
         });
     } else {
+        // v1.3.2: settingsPage: 死页已删——buildPanel 只在 page==apps 时被调用
+        // （draw/openSettings 两条入口都先关面板），此分支不可达，保留空壳防御。
         self.settingsScroll=scroll;
-        [self settingsPage:stack];
-        CGFloat offset=self.settingsScrollOffset;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if(self.settingsScroll != scroll || !scroll.superview) return;
-            [scroll layoutIfNeeded];
-            CGFloat maxY=MAX(0,scroll.contentSize.height-scroll.bounds.size.height);
-            [scroll setContentOffset:CGPointMake(0,MIN(offset,maxY)) animated:NO];
-        });
     }
     [self.overlayView addSubview:shadow];
     self.panel=shadow;
@@ -703,11 +661,7 @@
     shadow.alpha=1;
     shadow.transform=CGAffineTransformMakeScale(actualScale,actualScale);
 }
-- (void)header:(UIStackView *)stack title:(NSString *)title sub:(NSString *)sub {
-    UILabel *a=[self label:title size:22 weight:UIFontWeightBold]; [stack addArrangedSubview:a];
-    UILabel *b=[self label:sub size:12 weight:UIFontWeightRegular]; b.textColor=FMThemeColor(FMColorSecondary);
-    [stack addArrangedSubview:b]; [self spacer:stack size:8];
-}
+// v1.3.2: header:title:sub: 已删——全库零调用。
 - (BOOL)usesAdaptiveDrawer {
     return [LCOrbitMultitask isEnabled] && [LCOrbitMultitask usesAdaptiveSwitcher] && ![LCOrbitMultitask usesNativeTaskWindows];
 }

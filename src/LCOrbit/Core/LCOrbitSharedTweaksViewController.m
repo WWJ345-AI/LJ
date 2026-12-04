@@ -259,7 +259,8 @@
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 2; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?1:(NSInteger)self.inventory.count;
+    // v1.3.2: 注入了插件设置入口时，section 0 多一行。
+    return section==0?(self.pluginSettingsHandler?2:1):(NSInteger)self.inventory.count;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return section==0?@"App 管理":(self.inventory.count?@"全局插件列表":@"暂无可管理的全局 dylib");
@@ -269,6 +270,22 @@
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if(indexPath.section==0) {
+        // v13.2: 第一行插件设置（仅注入了 pluginSettingsHandler 时），
+        // 第二行按 App 分配插件。
+        if(indexPath.row==0 && self.pluginSettingsHandler) {
+            static NSString *setID=@"LCTweakPluginSettingsCell";
+            UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:setID];
+            if(!cell) cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:setID];
+            cell.textLabel.text=@"插件设置";
+            cell.textLabel.textColor=self.textColor;
+            cell.textLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+            cell.detailTextLabel.text=@"微珠：外观、切换手势、把手与转盘";
+            cell.detailTextLabel.textColor=self.secondaryColor;
+            cell.detailTextLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+            cell.backgroundColor=self.surfaceColor;
+            cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+            return cell;
+        }
         static NSString *appID=@"LCTweakAppAssignmentCell";
         UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:appID];
         if(!cell) cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:appID];
@@ -345,6 +362,14 @@
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     if(self.busy) return;
     if(indexPath.section==0) {
+        // v1.3.2: 注入行存在时 row 0 是插件设置，row 1（或未注入时 row 0）
+        // 是按 App 分配插件。
+        if(indexPath.row==0 && self.pluginSettingsHandler) {
+            void (^handler)(void)=self.pluginSettingsHandler;
+            [tableView deselectRowAtIndexPath:indexPath animated:YES];
+            if(handler) handler();
+            return;
+        }
         UIViewController *apps=[LCOrbitTweakCenterViews
             appAssignmentsWithBackground:self.backgroundColor surface:self.surfaceColor
             text:self.textColor secondary:self.secondaryColor accent:self.accentColor];

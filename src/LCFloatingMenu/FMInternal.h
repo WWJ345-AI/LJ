@@ -292,8 +292,7 @@
 - (void)draw;
 - (void)stopDropletPull;
 - (void)cancelDropletInteraction;
-- (void)updateDropletPull:(CGFloat)pull offsetY:(CGFloat)offsetY;
-- (void)dropletPullFrame:(CADisplayLink *)link;
+// v1.3.2: updateDropletPull:/dropletPullFrame: 已随水滴跟手死旗标链删除。
 - (void)applyDropletPull:(CGFloat)pull offsetY:(CGFloat)offsetY;
 - (void)restoreDropletToOriginalAnimated:(BOOL)animated;
 - (void)pan:(UIPanGestureRecognizer *)g;
@@ -307,9 +306,10 @@
 - (BOOL)prepareDrawerMorph;
 - (void)applyMorphProgress:(CGFloat)progress;
 - (void)popContent:(BOOL)reveal;
-- (void)prepareDropletDrawer;
+// v1.3.2: prepareDropletDrawer 声明已随实现删除。
 - (void)openDrawerFromDroplet;
-- (BOOL)beginDrawerDragFromBead;
+// v1.3.2: beginDrawerDragFromBead 已随死旗标链删除。
+- (void)backFromPluginCenter;
 - (void)setDrawerContentsHidden:(BOOL)hidden inPanel:(UIView *)panel;
 - (void)slideDropletDrawerOpen;
 - (void)morphDrawerOpen:(BOOL)open;
@@ -355,7 +355,7 @@
 - (CGFloat)menuHeadroom:(BOOL)compact;
 - (CGFloat)menuHeaderDepth;
 - (void)buildPanel;
-- (void)header:(UIStackView *)stack title:(NSString *)title sub:(NSString *)sub;
+// v1.3.2: header:title:sub: 声明已随实现删除（全库零调用）。
 - (NSArray<NSDictionary*> *)visibleApps;
 - (void)rememberCurrentApp;
 - (NSArray<NSDictionary *> *)orderedAppsForMenu;
@@ -387,11 +387,8 @@
 - (void)cancelAppearanceCheck;
 - (void)scheduleAppearanceCheck;
 - (void)detachFromScene;
-- (void)openDIY;
-- (void)openPerApp;
-- (void)openManage;
-- (void)backToSettings;
-- (void)backToApps;
+// v1.3.2: openDIY/openPerApp/openManage/backToSettings/backToApps 五个转发方法声明
+// 已随实现删除（全库零调用）。
 - (UIView *)gestureLegendRow:(NSString *)symbol title:(NSString *)title detail:(NSString *)detail;
 - (void)gestureSettingsInStack:(UIStackView *)s;
 - (void)settingWheelLiveSlider:(UIStackView *)s title:(NSString *)title key:(NSString *)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format hint:(NSString *)hintText;
@@ -433,17 +430,18 @@
 - (void)hideWheelPreview;
 - (void)note:(NSString *)text in:(UIStackView *)stack;
 - (void)section:(NSString *)title sub:(NSString *)sub in:(UIStackView *)stack;
-- (void)settingsPage:(UIStackView*)s;
+// v1.3.2: settingsPage: 声明已随实现删除（死页，见 FMManager+Settings.m）。
 - (void)appearanceModeSegmentChanged:(UISegmentedControl *)control;
 - (void)appearanceModeControl:(UIStackView *)stack;
 - (void)themeColorChanged:(UIColorWell *)well;
-- (void)customThemeColorRow:(UIStackView *)stack title:(NSString *)title dark:(BOOL)dark;
+// v1.3.2: 签名改为输出行（diyPage 打包成一张卡），见 FMManager+Settings.m。
+- (void)customThemeColorRow:(UIView **)outRow title:(NSString *)title dark:(BOOL)dark;
 - (void)diyPage:(UIStackView*)s;
 - (void)openDock;
 - (void)resetDockSettings;
 - (void)pinApp:(UIControl *)button;
 - (void)removeFavorite:(UIControl *)button;
-- (void)promoteApp:(UIControl *)button;
+// v1.3.2: promoteApp: 声明已随实现删除（排序由 sortDrag 接管）。
 - (void)sortDrag:(UILongPressGestureRecognizer *)gesture;
 - (void)managePage:(UIStackView*)stack;
 - (void)guestTopInsetModeChanged:(UISegmentedControl *)control;
@@ -488,7 +486,7 @@
 @property(nonatomic,strong) NSMutableArray<UIImageView *> *chevrons;
 @property(nonatomic,strong) NSMutableArray<UIControl *> *headers;
 @property(nonatomic,strong) UILabel *handleNote;
-@property(nonatomic,weak) CAGradientLayer *backdrop;
+// v1.3.2: backdrop 属性已删（全库无赋值点，applyBackdrop 恒空操作的残留）。
 @property(nonatomic,assign) NSInteger openGroup;
 @end
 

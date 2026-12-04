@@ -168,6 +168,27 @@ void FMRememberOpenedApp(NSDictionary *app) {
     SetPref(@"recentOpenedAppKeys",recent);
 }
 
+// v1.3.2: 轮盘自己的 MRU 记忆——与抽屉的 recentOpenedAppKeys（受
+// recentAppsFirst 开关门控、只记 launchApp/switchToApp 路径）完全独立：
+// 轮盘激活走 activateWheelTask → launchPath，从来进不了那条链。
+// 后台全部划掉后 runningTasks 为空，轮盘靠这份记忆按「最近打开居中、
+// 依次向两边排开」恢复划掉前的顺序（MRU 顺序就是当初的打开顺序）。
+// 上限 12：轮盘最多 8 个应用，记忆留些余量即可。
+void FMRememberWheelApp(NSDictionary *task) {
+    if(![task isKindOfClass:NSDictionary.class] || [task[@"builtin"] boolValue]) return;
+    NSString *key=FMAppKey(task);
+    if(!key.length || [key isEqualToString:@"ui"] || [key isEqualToString:@"builtin/SideStore"]) return;
+    id stored=[HostDefaults() objectForKey:Pref(@"wheelRecentKeys")];
+    NSArray *previous=[stored isKindOfClass:NSArray.class]?stored:@[];
+    if([previous.firstObject isEqualToString:key]) return;
+    NSMutableArray<NSString *> *recent=[NSMutableArray arrayWithObject:key];
+    for(id item in previous) {
+        if([item isKindOfClass:NSString.class] && ![item isEqualToString:key] && recent.count<12)
+            [recent addObject:item];
+    }
+    SetPref(@"wheelRecentKeys",recent);
+}
+
 // Local diagnostics: bounded rotation, no app content, certificates or secrets.
 void FMLog(NSString *event, NSString *detail) {
     [LCOrbitLog appendEvent:event details:detail kind:@"runtime"];
@@ -1028,12 +1049,7 @@ void FMApplyOrbLineAnimation(UIView *line, BOOL redBreathing, BOOL blueBreathing
         [line.layer addAnimation:pulse forKey:@"fm.update.red-breath"];
     }
 }
-// Separator color that adapts smoothly between light and dark modes with clear contrast.
-UIColor *FMSeparatorColor(void) {
-    BOOL dark=FMMenuDark();
-    return dark ? [UIColor.whiteColor colorWithAlphaComponent:.20] :
-                  [UIColor.blackColor colorWithAlphaComponent:.18];
-}
+// v1.3.2: FMSeparatorColor 已删（全库零调用，被 FMMakeGlowSeparator 取代）。
 // Separator with centered highlight and tapering soft ends in both light and dark modes.
 UIView *FMMakeGlowSeparator(CGRect frame) {
     UIView *sep=[[UIView alloc] initWithFrame:frame];
@@ -1307,6 +1323,26 @@ UIImage *FMGuestIconSized(NSDictionary *app, CGFloat pixels) {
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *t=touches.anyObject; if(t) self.fmTouchEndedAt=t.timestamp;
     [super touchesCancelled:touches withEvent:event];
+}
+@end
+
+// 侧滑轮盘把手热区：尺寸每次触摸实时按当前设置算（凸出宽度/长度滑杆的键），
+// 与 edgeHandleBuildVisualInView 同源取形——胶囊调大热区同步变大，调小同步变小。
+// 外扩容错：沿边（上下）±12，向屏幕内 +14（总宽保底 44 方便抓取），
+// 贴屏幕边一侧不加（手指摸不到屏幕外）。
+@implementation FMEdgeHandleHitView
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)event {
+    FMHandleMetrics m=FMHandleMetricsFor(Clamp(FloatPref(@"edgeHandleReach",22),14,34),
+                                          Clamp(FloatPref(@"edgeHandleLength",56),40,120),
+                                          FMOrbStyleValue(@"orbSoftness"),
+                                          FMOrbHandleIsCapsule(),
+                                          FMOrbStyleValue(@"orbCapsuleCorner"));
+    CGSize size=FMHandleFrameSize(m);
+    CGFloat hitH=MAX(44.,size.height+24);
+    CGFloat hitW=MAX(44.,size.width+14);
+    CGFloat x=self.docksLeft?0:MAX(0.,CGRectGetWidth(self.bounds)-hitW);
+    CGRect hit=CGRectMake(x,(CGRectGetHeight(self.bounds)-hitH)*.5,hitW,hitH);
+    return CGRectContainsPoint(hit,p);
 }
 @end
 @implementation FMCloseHitButton
@@ -1647,9 +1683,7 @@ UILabel *FMDockLabelWithWeight(NSString *text,CGFloat size,UIFontWeight weight,U
     label.numberOfLines=0;
     return label;
 }
-UILabel *FMDockLabel(NSString *text,CGFloat size,UIColor *color) {
-    return FMDockLabelWithWeight(text,size,UIFontWeightRegular,color);
-}
+// v1.3.2: FMDockLabel 已删（全库零调用，FMDockLabelWithWeight 直接用）。
 CGFloat FMDockCardRadius(void) {
     if(@available(iOS 26.0,*)) return 26;
     return 14;
@@ -1711,11 +1745,8 @@ UIView *FMDockCard(UIStackView *rows) {
     return card;
 }
 
-CGFloat FMDropletPullDistance(CGFloat inward,CGFloat scale) {
-    CGFloat pull=MAX(0,inward);
-    if(pull>28) pull=28+(pull-28)/(1+(pull-28)/48);
-    return MIN(pull,52*scale);
-}
+// v1.3.2: FMDropletPullDistance 已删——唯一调用点在 Gesture.m 死旗标分支
+// （水滴跟手拉出量计算），自 v1.3 起不可达。
 // Release of a swipe that started on the bead without the one-second hold:
 // short pulls go home, long pulls open the multitask switcher, and a quick
 // flick always reads as home even when it travels far.

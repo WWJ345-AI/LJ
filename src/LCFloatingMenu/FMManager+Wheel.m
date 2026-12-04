@@ -40,6 +40,34 @@
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
         [idle addObject:@{@"icon":icon,@"title":app[@"title"]?:@"",@"payload":app}];
     }
+    // v1.3.2: 记忆补位——后台全划掉后 runningTasks 为空、live 段没人时，
+    // 按 wheelRecentKeys（轮盘自己的 MRU，FMRememberWheelApp 维护）把 idle
+    // 里的记忆项挪进 live 尾部：真在跑的任务依然优先，跑的不足额时记忆
+    // 顶上，弧上顺序恢复成划掉前的打开顺序（MRU 顺序即打开顺序）。
+    // 注意条目结构：live/idle 里装的是 @{icon,title,payload}，键在 payload 里。
+    if((NSInteger)live.count<want) {
+        id stored=[HostDefaults() objectForKey:Pref(@"wheelRecentKeys")];
+        NSArray *memory=[stored isKindOfClass:NSArray.class]?stored:@[];
+        if(memory.count) {
+            // 先算 idle 的记忆表（key → 条目），一次遍历避免 O(记忆×idle) 双重循环。
+            NSMutableDictionary<NSString *,NSDictionary *> *idleByKey=[NSMutableDictionary dictionary];
+            for(NSDictionary *item in idle) {
+                NSDictionary *app=item[@"payload"];
+                if(![app isKindOfClass:NSDictionary.class]) continue;
+                NSString *k=FMAppKey(app);
+                if([k isKindOfClass:NSString.class]&&k.length) idleByKey[k]=item;
+            }
+            for(NSString *key in memory) {
+                if((NSInteger)live.count>=want) break;
+                if(![key isKindOfClass:NSString.class]||!key.length) continue;
+                NSDictionary *item=idleByKey[key];
+                if(item) {
+                    [idleByKey removeObjectForKey:key];
+                    [live addObject:item];
+                }
+            }
+        }
+    }
     // Running apps hold the middle of the arc and the idle ones take both ends,
     // so the ring reads at a glance as "these are up, everything else is spare".
     NSInteger liveUsed=MIN((NSInteger)live.count,want);
@@ -66,6 +94,8 @@
         return;
     }
     FMHaptic(UIImpactFeedbackStyleRigid,.5);
+    // v1.3.2: 轮盘自己的 MRU——后台全划掉后轮盘还能按打开顺序排位。
+    FMRememberWheelApp(task);
     // Inside the host a running task is switched to; a Guest can only ask LC
     // to launch the app again, and a plain inventory entry is launched the same
     // way.

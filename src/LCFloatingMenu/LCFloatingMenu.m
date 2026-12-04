@@ -356,6 +356,13 @@
     [self stopDropletPull];
     _panOrb=nil;
     self.orbUpdateLine=nil;
+    // v1.3.2: 与其他卸载路径（closeSettings/closePresentedSettings）对齐——
+    // 断开前清掉按住状态、淡化计时和长按滚动，否则 _holdWatch 这条
+    // CADisplayLink（retain self）会空转到超时，甚至场景切换后多震一次。
+    [self clearOrbPress];
+    [self endScrubAnimated:NO];
+    [self cancelOrbFade];
+    [self edgeHandleCancelFade];
     [self invalidatePendingLaunch];
     [self cancelAppearanceCheck];
     if(@available(iOS 17.0,*)) {

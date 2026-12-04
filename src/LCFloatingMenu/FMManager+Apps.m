@@ -649,18 +649,7 @@
     SetPref(@"favoritePaths",pins);
     [self refreshUI];
 }
-- (void)promoteApp:(UIControl *)button {
-    NSDictionary *app=objc_getAssociatedObject(button,@selector(promoteApp:));
-    NSArray *items=[self visibleApps];
-    NSMutableArray *order=[NSMutableArray array];
-    for(NSDictionary *item in items) [order addObject:FMAppKey(item)];
-    NSUInteger index=[order indexOfObject:FMAppKey(app)];
-    if(index!=NSNotFound && index>0) {
-        [order exchangeObjectAtIndex:index withObjectAtIndex:index-1];
-        SetPref(@"menuOrder",order);
-    }
-    [self draw];
-}
+// v1.3.2: promoteApp: 已删——全库零调用（排序已由 sortDrag 拖拽排序接管）。
 - (void)invalidatePendingLaunch {
     self.launchGeneration++;
     self.launchPending=NO;

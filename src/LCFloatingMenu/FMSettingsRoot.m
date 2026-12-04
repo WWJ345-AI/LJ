@@ -195,8 +195,27 @@
             text:FMThemeColor(FMColorText)
             secondary:FMThemeColor(FMColorSecondary)
             accent:FMAccent()];
+    // v1.3.2: 插件管理中心常驻 LC 主界面——把微珠设置入口挂在这里，
+    // 「系统（LC）+ 多任务开着」悬浮层退场时用户仍能进设置。
+    __weak typeof(self) weakSelf=self;
+    __weak LCOrbitSharedTweaksViewController *weakManager=manager;
+    manager.pluginSettingsHandler=^{
+        // handler 从插件管理中心的 didSelect 里同步触发：直接把设置首页
+        // 压进它自己的导航栈（不依赖悬浮层，悬浮层退场时照样可用）。
+        FMSettingsRootController *home=[FMSettingsRootController new];
+        home.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc]
+            initWithImage:[UIImage systemImageNamed:@"chevron.left"] style:UIBarButtonItemStylePlain
+            target:weakSelf action:@selector(backFromPluginCenter)];
+        home.navigationItem.leftBarButtonItem.accessibilityLabel=@"返回";
+        [weakManager.navigationController pushViewController:home animated:YES];
+    };
     [self.navigationController pushViewController:manager animated:YES];
     FMLog(@"settings-open",@"plugin-center");
+}
+// v1.3.2: 从插件管理中心压进来的设置首页的返回——导航栈自己 pop 回管理中心，
+// 不走 closePresentedSettings（那套会拆 overlay 里的内嵌页，这里没有）。
+- (void)backFromPluginCenter {
+    [self.navigationController popViewControllerAnimated:YES];
 }
 - (void)rebuild {
     if(!self.isViewLoaded || !self.contentScroll) return;
@@ -229,26 +248,28 @@
     [secondGap.heightAnchor constraintEqualToConstant:12].active=YES;
     [stack addArrangedSubview:secondGap];
     [manager section:@"管理与支持" sub:nil in:stack];
+    // v1.3.2: badge 颜色统一改系统色（自动适配深浅模式，清透不发闷），
+    // 替换原先的硬编码 RGB（暗色下不变色的问题）。
     UIControl *apps=[self navigationRow:@"应用管理" subtitle:@"收藏、排序与独立设置"
-                               symbol:@"square.stack.3d.up.fill"
-                           badgeColor:[UIColor colorWithRed:0/255.0 green:122/255.0 blue:255/255.0 alpha:1.0]
-                               action:@selector(openApps)];
+                                symbol:@"square.stack.3d.up.fill"
+                            badgeColor:UIColor.systemBlueColor
+                                action:@selector(openApps)];
     [apps.heightAnchor constraintEqualToConstant:60].active=YES;
     UIControl *compatibility=[self navigationRow:@"应用兼容性" subtitle:@"按 App 选择兼容性启动方式"
         symbol:@"checkmark.shield.fill"
-        badgeColor:[UIColor colorWithRed:255/255.0 green:149/255.0 blue:0/255.0 alpha:1.0]
+        badgeColor:UIColor.systemOrangeColor
         action:@selector(openCompatibility)];
     [compatibility.heightAnchor constraintEqualToConstant:60].active=YES;
     UIControl *logs=[self navigationRow:@"诊断日志" subtitle:@"导出和清除运行日志"
-                               symbol:@"waveform.path.ecg.rectangle.fill"
-                           badgeColor:[UIColor colorWithRed:175/255.0 green:82/255.0 blue:222/255.0 alpha:1.0]
-                               action:@selector(openDiagnostics)];
+                                symbol:@"waveform.path.ecg.rectangle.fill"
+                            badgeColor:UIColor.systemPurpleColor
+                                action:@selector(openDiagnostics)];
     [logs.heightAnchor constraintEqualToConstant:60].active=YES;
     // v1.3：插件管理中心回到「管理与支持」。
     UIControl *plugins=[self navigationRow:@"插件管理中心" subtitle:@"查看、启停与共享插件"
-                               symbol:@"puzzlepiece.extension.fill"
-                           badgeColor:[UIColor colorWithRed:88/255.0 green:86/255.0 blue:214/255.0 alpha:1.0]
-                               action:@selector(openSharedTweaks)];
+                                symbol:@"puzzlepiece.extension.fill"
+                            badgeColor:UIColor.systemIndigoColor
+                                action:@selector(openSharedTweaks)];
     [plugins.heightAnchor constraintEqualToConstant:60].active=YES;
     NSMutableArray<UIView *> *mgmtRows=[NSMutableArray array];
     if(apps) [mgmtRows addObject:apps];
@@ -281,19 +302,19 @@
     NSString *version=[NSString stringWithFormat:@"v%@ · %@%@",FM_MENU_VERSION,FMCommitSummary(),diag];
     UIControl *versionRow=[self navigationRow:@"当前版本" subtitle:version
         symbol:@"info.circle.fill"
-        badgeColor:[UIColor colorWithRed:142/255.0 green:142/255.0 blue:147/255.0 alpha:1.0]
+        badgeColor:UIColor.systemGrayColor
         action:NULL];
     [versionRow.heightAnchor constraintEqualToConstant:60].active=YES;
     UIControl *backupRow=[self navigationRow:@"备份配置"
         subtitle:@"导出并覆盖保存到 iCloud 云盘 (JSON)"
         symbol:@"icloud.and.arrow.up.fill"
-        badgeColor:[UIColor colorWithRed:0/255.0 green:122/255.0 blue:255/255.0 alpha:1.0]
+        badgeColor:UIColor.systemBlueColor
         action:@selector(backupConfigToiCloud)];
     [backupRow.heightAnchor constraintEqualToConstant:60].active=YES;
     UIControl *restoreRow=[self navigationRow:@"恢复配置"
         subtitle:@"从 iCloud 云盘备份中选择并导入设置"
         symbol:@"icloud.and.arrow.down.fill"
-        badgeColor:[UIColor colorWithRed:255/255.0 green:149/255.0 blue:0/255.0 alpha:1.0]
+        badgeColor:UIColor.systemOrangeColor
         action:@selector(restoreConfigFromiCloud)];
     [restoreRow.heightAnchor constraintEqualToConstant:60].active=YES;
     NSMutableArray<UIView *> *configRows=[NSMutableArray array];

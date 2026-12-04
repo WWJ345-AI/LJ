@@ -21,8 +21,10 @@ UIInterfaceOrientationMask FMCurrentSupportedOrientations(UIViewController *vc) 
         return UIInterfaceOrientationMaskPortrait;
     }
     if(BoolPref(@"lockBanRightLandscape", YES)) {
-        // 默认锁定禁止右横屏（仅左横屏与竖屏）
-        return (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskLandscapeRight);
+        // 默认锁定禁止右横屏（仅竖屏与左横屏）。
+        // 修正：mask 此前写反为 Portrait|LandscapeRight（实际禁的是左横屏），
+        // 与键名 lockBanRightLandscape、UI 文案「锁定禁右横屏」全部对不上。
+        return (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskLandscapeLeft);
     }
     // 关闭锁定禁止右横屏后，支持左横屏、右横屏与竖屏
     return (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskLandscapeRight | UIInterfaceOrientationMaskLandscapeLeft);
@@ -51,11 +53,13 @@ UIInterfaceOrientationMask FMCurrentSupportedOrientations(UIViewController *vc) 
 - (UIInterfaceOrientation)fm_preferredInterfaceOrientationForPresentation {
     if(BoolPref(@"unlockOrientation", YES)) {
         UIDeviceOrientation dev = UIDevice.currentDevice.orientation;
-        if(dev == UIDeviceOrientationLandscapeLeft) {
-            return UIInterfaceOrientationLandscapeRight;
-        }
-        if(!BoolPref(@"lockBanRightLandscape", YES) && dev == UIDeviceOrientationLandscapeRight) {
+        // 与禁右横屏 mask 对齐：锁定时只认左横屏（device 右躺 = interface 左横屏），
+        // 右横屏（device 左躺）只在解锁锁定后可选。
+        if(dev == UIDeviceOrientationLandscapeRight) {
             return UIInterfaceOrientationLandscapeLeft;
+        }
+        if(!BoolPref(@"lockBanRightLandscape", YES) && dev == UIDeviceOrientationLandscapeLeft) {
+            return UIInterfaceOrientationLandscapeRight;
         }
         return UIInterfaceOrientationPortrait;
     }
@@ -69,10 +73,11 @@ UIInterfaceOrientationMask FMCurrentSupportedOrientations(UIViewController *vc) 
 }
 - (BOOL)fm_shouldAutorotateToInterfaceOrientation:(NSInteger)orientation {
     if(BoolPref(@"unlockOrientation", YES)) {
-        if(orientation == UIInterfaceOrientationPortrait || orientation == UIInterfaceOrientationLandscapeRight) {
+        // 与禁右横屏 mask 对齐：锁定时竖屏 + 左横屏，右横屏只在解锁后放行。
+        if(orientation == UIInterfaceOrientationPortrait || orientation == UIInterfaceOrientationLandscapeLeft) {
             return YES;
         }
-        if(!BoolPref(@"lockBanRightLandscape", YES) && orientation == UIInterfaceOrientationLandscapeLeft) {
+        if(!BoolPref(@"lockBanRightLandscape", YES) && orientation == UIInterfaceOrientationLandscapeRight) {
             return YES;
         }
         return NO;
@@ -154,11 +159,13 @@ void FMEnsureWindowOrientationLayout(void) {
         
         BOOL isLandscape = NO;
         BOOL allowRightLandscape = !BoolPref(@"lockBanRightLandscape", YES);
+        // 与禁右横屏 mask 对齐：锁定时左横屏（interface LandscapeLeft）合法，
+        // 右横屏只在解锁锁定后算横屏。
         if(@available(iOS 13.0, *)) {
             for(UIScene *s in UIApplication.sharedApplication.connectedScenes) {
                 if([s isKindOfClass:UIWindowScene.class] && s.activationState == UISceneActivationStateForegroundActive) {
                     UIInterfaceOrientation orient = ((UIWindowScene *)s).interfaceOrientation;
-                    if(orient == UIInterfaceOrientationLandscapeRight || (allowRightLandscape && orient == UIInterfaceOrientationLandscapeLeft)) {
+                    if(orient == UIInterfaceOrientationLandscapeLeft || (allowRightLandscape && orient == UIInterfaceOrientationLandscapeRight)) {
                         isLandscape = YES;
                         break;
                     }
@@ -167,7 +174,7 @@ void FMEnsureWindowOrientationLayout(void) {
         }
         if(!isLandscape) {
             UIDeviceOrientation dev = UIDevice.currentDevice.orientation;
-            if(dev == UIDeviceOrientationLandscapeLeft || (allowRightLandscape && dev == UIDeviceOrientationLandscapeRight)) {
+            if(dev == UIDeviceOrientationLandscapeRight || (allowRightLandscape && dev == UIDeviceOrientationLandscapeLeft)) {
                 isLandscape = YES;
             }
         }
@@ -235,14 +242,15 @@ void FMEnsureWindowOrientationLayout(void) {
         UIWindowScene *scene = self.windowScene;
         if(scene) {
             UIInterfaceOrientation orient = scene.interfaceOrientation;
-            if(orient == UIInterfaceOrientationLandscapeRight || (allowRightLandscape && orient == UIInterfaceOrientationLandscapeLeft)) {
+            // 与禁右横屏 mask 对齐：锁定时左横屏合法，右横屏只在解锁后算横屏。
+            if(orient == UIInterfaceOrientationLandscapeLeft || (allowRightLandscape && orient == UIInterfaceOrientationLandscapeRight)) {
                 isLandscape = YES;
             }
         }
     }
     if(!isLandscape) {
         UIDeviceOrientation dev = UIDevice.currentDevice.orientation;
-        if(dev == UIDeviceOrientationLandscapeLeft || (allowRightLandscape && dev == UIDeviceOrientationLandscapeRight)) {
+        if(dev == UIDeviceOrientationLandscapeRight || (allowRightLandscape && dev == UIDeviceOrientationLandscapeLeft)) {
             isLandscape = YES;
         }
     }

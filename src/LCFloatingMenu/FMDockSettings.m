@@ -55,19 +55,11 @@
 // The card may take about half of the room, so the options stay in reach on a small phone.
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    [self applyBackdrop];
+    // v1.3.2: applyBackdrop 已删——backdrop 属性全库无赋值点，原实现只是
+    // 把 nil 从 nil 的 superlayer 上摘下来，恒为空操作的脚手架残留。
     BOOL wide=CGRectGetWidth(self.view.bounds)>CGRectGetHeight(self.view.bounds);
     CGFloat cap=Clamp(self.view.safeAreaLayoutGuide.layoutFrame.size.height*(wide?.45:.55),120,420);
     if(fabs(self.preview.maxHeight-cap)>.5) self.preview.maxHeight=cap;
-}
-// Glass has to have something behind it, and a page painted one flat colour gives it
-// nothing: a gentle wash of the theme is enough for the cards to read as the material
-// rather than as a drawing of it.
-- (void)applyBackdrop {
-    if(self.backdrop) {
-        [self.backdrop removeFromSuperlayer];
-        self.backdrop=nil;
-    }
 }
 // The page shows the bead itself, so the one floating over the settings steps aside.
 - (void)viewWillAppear:(BOOL)animated {
@@ -91,7 +83,6 @@
 - (void)rebuild {
     if(!self.isViewLoaded) return;
     self.view.backgroundColor=FMThemeColor(FMColorBackground);
-    [self applyBackdrop];
     UIScrollView *scroll=self.scroll;
     CGFloat offset=scroll.contentOffset.y;
     [self.stack removeFromSuperview];
@@ -278,13 +269,9 @@
     [self addNote:@"微珠的位置不在这里调：在屏幕上直接把它拖到想放的地方，松手会吸到最近的一边。上面两项管松手吸边时的快慢和回弹。" to:rows group:group];
 }
 - (UIView *)handleCombinedRow {
-    NSInteger selected = 0;
-    if(BoolPref(@"orbDropletPull", NO)) {
-        selected = 2;
-    } else {
-        selected = FMOrbHandleIsCapsule() ? 0 : 1;
-    }
-    return [self segmentRow:nil items:@[@"胶囊",@"水滴",@"拉动水滴"] key:@"orbHandleCombined" selected:selected];
+    // v1.3.2: 「拉动水滴」选项已删（死旗标链，选了等于没选）——胶囊/水滴二选一。
+    NSInteger selected = FMOrbHandleIsCapsule() ? 0 : 1;
+    return [self segmentRow:nil items:@[@"胶囊",@"水滴"] key:@"orbHandleCombined" selected:selected];
 }
 - (void)addHandleRows:(UIStackView *)rows {
     FMDockGroup group=FMDockGroupHandle;
@@ -474,17 +461,14 @@
 }
 - (void)segmentChanged:(FMDockSegments *)control {
     if([control.key isEqualToString:@"orbHandleCombined"]) {
-        NSInteger idx = control.selectedSegmentIndex;
-        if(idx == 0) {
+        // v1.3.2: 「拉动水滴」选项已随死旗标链删除——orbDropletPull 只会被
+        // 死代码读取，选了等于没选。三选一收成胶囊/水滴二选一。
+        if(control.selectedSegmentIndex == 0) {
             SetPref(@"orbHandleStyle", @0);
-            SetPref(@"orbDropletPull", @NO);
-        } else if(idx == 1) {
-            SetPref(@"orbHandleStyle", @1);
-            SetPref(@"orbDropletPull", @NO);
         } else {
             SetPref(@"orbHandleStyle", @1);
-            SetPref(@"orbDropletPull", @YES);
         }
+        SetPref(@"orbDropletPull", @NO);
         [self applyHandleNote];
         [self applyVisibilityAnimated:YES];
         [self.preview reload];
@@ -492,10 +476,8 @@
         return;
     }
     SetPref(control.key,@(control.selectedSegmentIndex));
-    if([control.key isEqualToString:@"orbHandleStyle"]) {
-        [self applyHandleNote];
-        [self applyVisibilityAnimated:YES];
-    }
+    // v1.3.2: orbHandleStyle 永假分支已删——没有任何 segment 控件再用它作
+    // key（把手选择统一走 orbHandleCombined）。
     [self.preview reload];
     if(self.dockSettingsChanged) self.dockSettingsChanged();
     // Show what the pop-in setting does.

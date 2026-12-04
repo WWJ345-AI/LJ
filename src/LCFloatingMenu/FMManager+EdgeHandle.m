@@ -130,6 +130,8 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     UIView *hit=_edgeHandleHandle;
     if(!hit) return;
     // 半圆的平边永远贴边：换边就是拆掉视觉层按新边重建。
+    // 热区贴边侧跟着翻（FMEdgeHandleHitView 按 docksLeft 决定余量加在哪侧）。
+    if([hit isKindOfClass:FMEdgeHandleHitView.class]) ((FMEdgeHandleHitView *)hit).docksLeft=left;
     for(UIView *sub in [hit.subviews copy]) [sub removeFromSuperview];
     [self edgeHandleBuildVisualInView:hit left:left];
 }
@@ -154,8 +156,19 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     _edgeHandleBuiltSize=host.bounds.size;
 
     BOOL left=[self edgeHandleLeft];
-    UIView *hit=[[UIView alloc] initWithFrame:CGRectMake(0,0,kEdgeHandleHitWidth,kEdgeHandleHitHeight)];
+    // 热区视图：命中范围由 FMEdgeHandleHitView.pointInside: 按胶囊实际形状
+    // （凸出宽度/长度滑杆的值）实时判定，不再整块 60×120 全响应。
+    // 高度保护：水滴形态极限参数下可视高度可能超过 120，热区框架跟着撑大，
+    // 保证可视部分永远在命中范围内（宽度 60 恒够：reach 上限 34 + 余量）。
+    FMHandleMetrics hm=FMHandleMetricsFor(Clamp(FloatPref(@"edgeHandleReach",22),14,34),
+                                          Clamp(FloatPref(@"edgeHandleLength",56),40,120),
+                                          FMOrbStyleValue(@"orbSoftness"),
+                                          FMOrbHandleIsCapsule(),
+                                          FMOrbStyleValue(@"orbCapsuleCorner"));
+    CGFloat hitH=MAX(kEdgeHandleHitHeight,FMHandleFrameSize(hm).height+24);
+    FMEdgeHandleHitView *hit=[[FMEdgeHandleHitView alloc] initWithFrame:CGRectMake(0,0,kEdgeHandleHitWidth,hitH)];
     hit.center=[self edgeHandleCenter];
+    hit.docksLeft=left;
     hit.backgroundColor=UIColor.clearColor;
     hit.accessibilityLabel=@"侧滑轮盘";
     hit.accessibilityHint=@"轻点进后台；按住往里拉出转盘，沿弧滑选，松手打开；推过黄弧回桌面；沿边拖动挪位置，长按进设置";
