@@ -25,6 +25,9 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 @property(nonatomic,strong) UIView *handlePreviewHost;
 // v1.3.12: 本页 rebuild 进行中（开关事件的重建重入保险丝）。
 @property(nonatomic,assign) BOOL rebuilding;
+// v1.3.15: 浓度滑杆的全屏预览纱（按住铺上、拖动变色、松手淡出）。
+@property(nonatomic,strong) UIView *alphaVeil;
+@property(nonatomic,assign) BOOL alphaVeilDim;
 @end
 
 @implementation FMWheelSettingsController
@@ -66,11 +69,15 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    // v1.3.15: 退页时收走可能残留的预览纱（拖动中直接返回的情况）。
+    [self removeAlphaVeil];
     [[FMManager shared] hideWheelPreview];
 }
 
 - (void)rebuild {
     if(!self.isViewLoaded) return;
+    // v1.3.15: 重建时收走残留的预览纱（拖动中开关触发重建的情况）。
+    [self removeAlphaVeil];
     self.view.backgroundColor=FMThemeColor(FMColorBackground);
     UIScrollView *scroll=self.scroll;
     CGFloat offset=scroll.contentOffset.y;
@@ -270,25 +277,19 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
         to:rows group:FMWheelGroupBehavior];
     // v1.3.13: 背景效果 A/B——两个独立开关，可叠加可全关。拖形状滑杆
     // （如「伸展距离」）实时预览效果，选定留哪个后删另一个。
-    [self add:[self switchRow:manager title:@"展开时压暗背景（黑色 18% 遮罩）" key:@"wheelDimBackground" def:NO tag:63]
+    [self add:[self switchRow:manager title:@"展开时压暗背景（黑色遮罩）" key:@"wheelDimBackground" def:NO tag:63]
         to:rows group:FMWheelGroupBehavior];
     if(BoolPref(@"wheelDimBackground",NO)) {
-        // v1.3.14: 压暗浓度滑杆（0-60%）——按住拖动，预览轮盘的遮罩当场
-        // 变深变浅；松手落值。
-        [self add:[self wheelRow:manager title:@"压暗浓度" key:@"wheelDimAlpha" min:0 max:0.6
-                              def:0.18 tag:66
-                           format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}
-                              hint:@"按住拖动，背景遮罩实时变深变浅"]
+        // v1.3.15: 压暗浓度——按住时把黑纱直接铺满当前界面（看到的就是
+        // 轮盘展开时的真实背景效果），拖动实时变深变浅，松手落值、纱淡出。
+        [self add:[self alphaRow:manager title:@"压暗浓度" key:@"wheelDimAlpha" def:0.18 tag:66]
             to:rows group:FMWheelGroupBehavior];
     }
     [self add:[self switchRow:manager title:@"展开时清透玻璃（白纱，不模糊内容）" key:@"wheelGlassBackground" def:NO tag:64]
         to:rows group:FMWheelGroupBehavior];
     if(BoolPref(@"wheelGlassBackground",NO)) {
-        // v1.3.14: 玻璃浓度滑杆（0-60%）——同上，实时预览。
-        [self add:[self wheelRow:manager title:@"玻璃浓度" key:@"wheelGlassAlpha" min:0 max:0.6
-                              def:0.25 tag:67
-                           format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}
-                              hint:@"按住拖动，玻璃白纱实时变浓变淡"]
+        // v1.3.15: 玻璃浓度——同上，白纱实时预览。
+        [self add:[self alphaRow:manager title:@"玻璃浓度" key:@"wheelGlassAlpha" def:0.25 tag:67]
             to:rows group:FMWheelGroupBehavior];
     }
     if(FMHostUI() && [LCOrbitMultitask isEnabled]) {
@@ -308,6 +309,76 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
         ]];
         [self add:holder to:rows group:FMWheelGroupBehavior];
     }
+}
+
+// v1.3.15: 背景浓度行——按住时把效果纱直接铺满当前界面（用户看到的正是
+// 轮盘展开时背景的真实观感），拖动实时变深变浅/变浓变淡，松手落值、
+// 纱 0.4 秒淡出。不弹假轮盘（1.3.14 的 bug：挂了轮盘预览 + 取整归零
+// 拖不动，两处都根除）。
+- (UIView *)alphaRow:(FMManager *)manager title:(NSString *)title key:(NSString *)key def:(CGFloat)def tag:(NSInteger)tag {
+    UIStackView *s=[UIStackView new];
+    s.axis=UILayoutConstraintAxisVertical;
+    s.alignment=UIStackViewAlignmentFill;
+    [manager settingValueSlider:s title:title key:key min:0 max:0.6 def:def tag:tag
+                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}];
+    UIView *row=s.arrangedSubviews.count?s.arrangedSubviews.lastObject:[UIView new];
+    UISlider *slider=[self firstSliderInView:row];
+    if(slider) {
+        slider.continuous=YES;
+        [slider addTarget:self action:@selector(alphaSliderTouchDown:) forControlEvents:UIControlEventTouchDown];
+        [slider addTarget:self action:@selector(alphaSliderChanged:) forControlEvents:UIControlEventValueChanged];
+        [slider addTarget:self action:@selector(alphaSliderTouchUp:)
+          forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
+    }
+    return row;
+}
+
+// 铺纱：按住滑杆的瞬间把全屏纱放到设置窗口最上层（记录是压暗还是玻璃）。
+- (void)alphaSliderTouchDown:(UISlider *)slider {
+    if(slider.tag!=66 && slider.tag!=67) return;
+    UIView *host=self.view.window;
+    if(!host) return;
+    [self removeAlphaVeil];
+    BOOL dim=(slider.tag==66);
+    UIView *veil=[[UIView alloc] initWithFrame:host.bounds];
+    veil.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    veil.userInteractionEnabled=NO;
+    veil.accessibilityLabel=@"背景浓度预览";
+    CGFloat alpha=Clamp(slider.value,0,.6);
+    veil.backgroundColor=[UIColor colorWithWhite:dim?0:1 alpha:alpha];
+    [host addSubview:veil];
+    self.alphaVeil=veil;
+    self.alphaVeilDim=dim;
+    FMLog(@"gesture-setting",[NSString stringWithFormat:@"veil-preview %@ %.2f",dim?@"dim":@"glass",alpha]);
+}
+
+// 收走残留的纱（rebuild/退页保险）。
+- (void)removeAlphaVeil {
+    [self.alphaVeil removeFromSuperview];
+    self.alphaVeil=nil;
+}
+
+// 拖动：纱的颜色实时跟手（值取整 5% 由 manager 的 valueSliderChanged 完成，
+// 这里只管纱的观感——用滑杆原始值，最顺滑）。
+- (void)alphaSliderChanged:(UISlider *)slider {
+    if(slider.tag!=66 && slider.tag!=67) return;
+    UIView *veil=self.alphaVeil;
+    if(!veil) return;
+    CGFloat alpha=Clamp(slider.value,0,.6);
+    veil.backgroundColor=[UIColor colorWithWhite:self.alphaVeilDim?0:1 alpha:alpha];
+}
+
+// 收纱：松手落值（调回 manager 的取整写偏好路径——tracking 已结束），
+// 纱 0.4 秒淡出后移除。
+- (void)alphaSliderTouchUp:(UISlider *)slider {
+    if(slider.tag!=66 && slider.tag!=67) return;
+    [[FMManager shared] valueSliderChanged:slider];
+    UIView *veil=self.alphaVeil;
+    if(!veil) return;
+    self.alphaVeil=nil;
+    [UIView animateWithDuration:.4 delay:0 options:UIViewAnimationOptionCurveEaseOut
+                     animations:^{veil.alpha=0;}
+                     completion:^(BOOL done){[veil removeFromSuperview];}];
 }
 
 // v1.3.12: 第二圈数量行——0（最左）= 自动，1-14 = 固定个数（构建时仍保

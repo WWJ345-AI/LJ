@@ -520,6 +520,7 @@
     // v1.3.4: 第二圈数量（轮盘行为分组）。
     if(tag==62) return @"wheelOuterCount";
     // v1.3.14: 背景浓度（压暗/玻璃，0-60%）。
+    // v1.3.5 修复前史：66/67 映射其实一直在；真正拖不动是上面的取整归零。
     if(tag==66) return @"wheelDimAlpha";
     if(tag==67) return @"wheelGlassAlpha";
     if(tag==29) return @"keepAliveMinutes";
@@ -532,10 +533,14 @@
     // 1.1.5: the hold-length slider steps in 0.05 s; 1.1.7: keep-alive minutes
     // step in 5; v1.3: the wheel's belly steps in 0.05; v1.3.1: the handle's
     // alpha sliders step in 5%; the others stay whole points.
+    // v1.3.15 修复浓度滑杆拖不动：66/67（0-0.6 范围）此前落进「其余整数」
+    // 分支被 round(0.25)=0 归零——每次拖动值瞬间跳回 0。改 5% 步进（同
+    // 把手透明度），0.18→0.20、0.25→0.25 都落得准。
     CGFloat value=slider.tag==46 ? round(slider.value*20)/20
                :(slider.tag==42 ? round(slider.value*20)/20
                :(slider.tag==57||slider.tag==60 ? round(slider.value*20)/20
-               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value))));
+               :(slider.tag==66||slider.tag==67 ? round(slider.value*20)/20
+               :(slider.tag==29 ? round(slider.value/5)*5 : round(slider.value)))));
     slider.value=value;
     UILabel *text=(UILabel *)[slider.superview viewWithTag:1200+slider.tag];
     text.text=[self valueSliderTextForTag:slider.tag value:value];
@@ -544,11 +549,11 @@
     // v1.3: the spread (41) and belly (42) rows drive the same live wheel.
     // v1.3.4: the second-ring count (62) rebuilds the live wheel too — the
     // outer ring's item count is part of what the preview shows.
-    // v1.3.14: the background tint sliders (66/67) retint the running
-    // preview's veil live (no rebuild).
+    // v1.3.15: 浓度滑杆（66/67）不再走轮盘预览——按住时直接把效果纱铺满
+    // 当前界面（FMWheelSettingsController 的 alphaSlider 三件套），看到
+    // 的就是轮盘展开时背景的真实效果，不弹图标假轮盘。
     if(slider.tag==39 || slider.tag==40 || slider.tag==41 || slider.tag==42
-       || slider.tag==43 || slider.tag==44 || slider.tag==62
-       || slider.tag==66 || slider.tag==67) {
+       || slider.tag==43 || slider.tag==44 || slider.tag==62) {
         [self updateWheelPreviewForSlider:slider value:value];
         // Whether the icon size had to be cut depends on the ring and the app
         // count too, so its label is refreshed after any wheel slider moved.

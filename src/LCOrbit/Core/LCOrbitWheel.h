@@ -77,9 +77,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setIconSizeLive:(CGFloat)size;
 // Moves the desktop strip of a running wheel nearer or further from the ring.
 - (void)setHomeGapLive:(CGFloat)gap;
-// v1.3.14: retints a RUNNING wheel's background veil live (alpha 0…0.6;
-// dim=YES the black veil, NO the white glass). No rebuild, no flicker.
-- (void)setBackgroundAlphaLive:(CGFloat)alpha dim:(BOOL)dim;
 - (void)cancel;
 
 @end

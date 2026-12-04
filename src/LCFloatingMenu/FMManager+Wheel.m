@@ -380,13 +380,6 @@
         [wheel setIconSizeLive:Clamp(value,0,64)];
         return;
     }
-    // v1.3.14: 背景浓度滑杆（66=压暗、67=玻璃）——运行中的预览轮盘
-    // 当场变深变浅，不用重建（只改背景色 alpha）。
-    if(slider.tag==66 || slider.tag==67) {
-        CGFloat alpha=Clamp(value,0,.6);
-        [wheel setBackgroundAlphaLive:alpha dim:(slider.tag==66)];
-        return;
-    }
     // A different app count changes which icons sit on the ring, so the wheel
     // is built again; preview mode has no pop-in, so nothing flickers.
     // v1.3.12: 内圈数（39）拖动时带上外圈滑杆的实时值（外圈跟着内圈变，

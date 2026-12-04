@@ -366,17 +366,6 @@ static const NSInteger kWheelRunDotTag = 9405;
     [CATransaction commit];
 }
 
-// v1.3.14: 背景浓度实时调节——压暗/清透玻璃各一根滑杆，拖动时运行中的
-// 轮盘当场变深变浅（只换背景色 alpha，不重建轮盘）。
-- (void)setBackgroundAlphaLive:(CGFloat)alpha dim:(BOOL)dim {
-    if(alpha < 0) alpha = 0;
-    if(alpha > .6) alpha = .6;
-    UIView *target = dim ? self.backgroundDimView : self.backgroundGlassView;
-    if(!target) return;
-    if(dim) self.dimAlpha = alpha; else self.glassAlpha = alpha;
-    target.backgroundColor = [UIColor colorWithWhite:dim ? 0 : 1 alpha:alpha];
-}
-
 // v1.3: the shape sliders drive the same live relayout — the geometry is
 // recomputed and every path and icon lands where beginInView would have put
 // it, so the thumb sees the arc stretch, open and fill in place.
