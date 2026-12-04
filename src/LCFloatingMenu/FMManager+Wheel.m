@@ -80,6 +80,39 @@
     for(NSInteger i=0;i<liveUsed;i++) [items addObject:live[i]];
     while((NSInteger)items.count<total&&idleCursor<(NSInteger)idle.count)
         [items addObject:idle[idleCursor++]];
+    // v1.3.4: 第二圈。开关关着就到此为止（单圈）。开着时内圈消费剩下的 idle
+    // 整体标 @"ring" 上外圈：收藏优先、其余按抽屉列表顺序（idle 本来就是
+    // installedApps 顺序，把收藏提到前面），跳过内圈已有的（seen 已保证）。
+    // 外圈数量恒 ≥ 内圈+2：用户调小内圈时外圈跟着收，但永远比内圈多。
+    if(BoolPref(@"wheelOuterEnabled",YES)) {
+        NSInteger outerWant=(NSInteger)Clamp(FloatPref(@"wheelOuterCount",10),6,14);
+        outerWant=MAX(outerWant,want+2);
+        NSMutableArray *outer=[NSMutableArray array];
+        // 收藏优先：抽屉里手动收藏的应用提到外圈最前（最显眼位置）。
+        NSArray<NSString *> *pins=[self favorites];
+        if(pins.count) {
+            for(NSDictionary *item in idle) {
+                if((NSInteger)outer.count>=outerWant) break;
+                NSDictionary *app=item[@"payload"];
+                if(![app isKindOfClass:NSDictionary.class]) continue;
+                NSString *key=FMAppKey(app);
+                if(key.length && ([pins containsObject:key] || [pins containsObject:app[@"path"]]))
+                    [outer addObject:item];
+            }
+        }
+        // 其余按抽屉列表顺序补足。
+        for(NSDictionary *item in idle) {
+            if((NSInteger)outer.count>=outerWant) break;
+            if([outer containsObject:item]) continue;
+            [outer addObject:item];
+        }
+        // 标记并追加：外圈条目带 @"ring":@YES，LCOrbitWheel 按此上第二圈。
+        for(NSDictionary *item in outer) {
+            NSMutableDictionary *tagged=[item mutableCopy];
+            tagged[@"ring"]=@YES;
+            [items addObject:tagged];
+        }
+    }
     // No desktop glyph in the ring: the pull past the outer line is the only
     // way to go home now.
     return items;
@@ -176,32 +209,10 @@
     UIView *card=FMCreateGroupedCard(@[row],16);
     if(card) [s addArrangedSubview:card];
 }
-// v1.3: the wheel's shape in three decoupled dimensions — each slider owns
-// exactly one thing on screen (see LCOrbitWheel.h): reach how far the middle
-// icon sits from the bead, span how wide the ends open, bulge how much the
-// middle stands off the chord. The defaults are the built-in arc of every
-// version so far.
-- (void)settingReachRow:(UIStackView *)s {
-    NSDictionary *shape=[self wheelShapeValues];
-    [self settingWheelLiveSlider:s title:@"伸展距离" key:@"wheelReach" min:60 max:260
-                              def:[shape[@"reach"] doubleValue] tag:40
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}
-                           hint:@"按住拖动，转盘实时伸远收近；张开的宽度和弧的鼓度不变"];
-}
-- (void)settingSpanRow:(UIStackView *)s {
-    NSDictionary *shape=[self wheelShapeValues];
-    [self settingWheelLiveSlider:s title:@"张开宽度" key:@"wheelSpan" min:80 max:520
-                              def:[shape[@"span"] doubleValue] tag:41
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}
-                           hint:@"按住拖动，两边图标实时上下张开收拢；伸出的距离和鼓度不变"];
-}
-- (void)settingBulgeRow:(UIStackView *)s {
-    NSDictionary *shape=[self wheelShapeValues];
-    [self settingWheelLiveSlider:s title:@"弧的鼓度" key:@"wheelBulge" min:6 max:220
-                              def:[shape[@"bulge"] doubleValue] tag:42
-                         format:^NSString *(CGFloat v){return [self wheelBulgeText:v];}
-                           hint:@"按住拖动，弧中间实时鼓起压平；到伸展距离就是半圆（最胖）"];
-}
+// v1.3.4: settingReachRow/settingSpanRow/settingBulgeRow/settingArcGapRow/
+// settingIconSizeRow 五个包装方法已删——外观页瘦身后唯一调用方是
+// FMWheelSettingsController，它直接用 settingWheelLiveSlider 构建（见
+// FMWheelSettings.m 的 wheelRow）。
 // The bulge label: the sagitta in points, and the ceiling — a bulge past the
 // reach would curl the ends behind the bead, so the arc stops at the
 // semicircle and the label says so.
@@ -228,18 +239,9 @@
              @"span":@(2*radius*sin(1.33)),
              @"bulge":@(radius*(1-cos(1.33)))};
 }
-- (void)settingArcGapRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"黄弧距离" key:@"wheelArcGap" min:20 max:110 def:48 tag:43
-                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"离圈 %.0f 点",v];}
-                           hint:@"按住拖动，屏幕上的黄弧会跟着内外移动；数值越小越贴近图标"];
-}
 // Left stop = follow the ring; anything else is a fixed size in points. The
 // wheel cuts a size the arc cannot hold, so the label says when that happened.
-- (void)settingIconSizeRow:(UIStackView *)s {
-    [self settingWheelLiveSlider:s title:@"图标大小" key:@"wheelIconSize" min:0 max:64 def:0 tag:44
-                         format:^NSString *(CGFloat v){return [self wheelIconSizeText:v];}
-                           hint:@"最左边是跟随转盘；往右是固定点数，圆弧不变、只有图标变。放不下时自动停在最大值"];
-}
+// (The row itself now lives in FMWheelSettings.m — see the note above.)
 - (NSString *)wheelIconSizeText:(CGFloat)value {
     if(value<=0) return @"跟随转盘";
     LCOrbitWheel *wheel=[LCOrbitWheel sharedWheel];

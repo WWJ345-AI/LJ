@@ -17,6 +17,15 @@ static const CGFloat kWheelIconGap = 26.0;
 static const CGFloat kWheelMinIconAir = 4.0;
 // A haptic fires only when the selection has been steady for this long.
 static const CFTimeInterval kWheelHapticDebounce = 0.10;
+// v1.3.4: the second ring. The outer arc is the shape scaled by this factor;
+// below the minimum factor there is no room for a second ring at all and the
+// wheel quietly stays single. The outer icons are the same size as the inner
+// ones — the hierarchy is the radial air between the rings.
+static const CGFloat kWheelOuterScale = 1.55;
+static const CGFloat kWheelOuterScaleMin = 1.35;
+// Icons never leave this much air between the two rings (centre to centre),
+// so hovering an inner icon can never look like hovering an outer one.
+static const CGFloat kWheelRingGap = 1.6;
 
 @interface LCOrbitWheel ()
 @property(nonatomic, readwrite, getter=isActive) BOOL active;
@@ -30,6 +39,8 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 @property(nonatomic, copy) NSArray<UIImageView *> *iconViews;
 @property(nonatomic, strong) CAShapeLayer *ringLayer;
 @property(nonatomic, strong) CAShapeLayer *homeArcLayer;
+// v1.3.4: the outer ring's own dashed guide, fainter than the inner one.
+@property(nonatomic, strong) CAShapeLayer *outerRingLayer;
 @property(nonatomic, strong) UIImpactFeedbackGenerator *haptic;
 @property(nonatomic) CGPoint center;
 @property(nonatomic) CGFloat baseAngle;
@@ -48,6 +59,14 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 @property(nonatomic) CGFloat iconSize;
 @property(nonatomic) NSInteger dockIndex;
 @property(nonatomic) NSInteger arcCount;
+// v1.3.4: the second ring. outerScale is what layoutInSize could afford
+// (kWheelOuterScale when the screen allows; smaller when the outer arc had to
+// flatten; 0 = no second ring at all — either no item asked for it or the
+// shape is too tight). outerHalfAngle is the outer arc's own clamped half
+// angle after the flattening. arcCount stays "inner-only".
+@property(nonatomic) CGFloat outerScale;
+@property(nonatomic) CGFloat outerHalfAngle;
+@property(nonatomic) NSInteger outerArcCount;
 @property(nonatomic) NSInteger lastHapticIndex;
 @property(nonatomic) CFTimeInterval lastHapticAt;
 @property(nonatomic, readwrite) BOOL iconSizeCapped;
@@ -128,6 +147,8 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     self.deadZone = kWheelDeadZone * (reach / kWheelReferenceRadius);
     // The desktop strip keeps its own distance in points, whatever the shape
     // does, so the number in the settings is the number on the screen.
+    // v1.3.4: the strip sits past the OUTERMOST ring — with a second ring
+    // that is the outer arc's radius (see outermostRadius).
     self.homeGap = self.homeGap > 0 ? fmax(12, fmin(140, self.homeGap)) : kWheelHomeGap;
     self.facingLeft = self.center.x > width * .5;
     self.baseAngle = self.facingLeft ? M_PI : 0;
@@ -144,9 +165,54 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     // place on the arc; it then does not count toward the arc spacing.
     self.dockIndex = -1;
     self.arcCount = 0;
+    self.outerArcCount = 0;
     for(NSInteger i = 0; i < count; i++) {
         if([self.items[(NSUInteger)i][@"dock"] boolValue]) self.dockIndex = i;
+        else if([self.items[(NSUInteger)i][@"ring"] boolValue]) self.outerArcCount++;
         else self.arcCount++;
+    }
+    // v1.3.4: the second ring. The outer arc is the same shape scaled up; the
+    // scale is what the screen could afford. Horizontal room comes from the
+    // bead's x distance to the far screen edge against the outer span; the
+    // outer half angle shrinks until both ends fit. Vertical room re-uses the
+    // same headroom rule the inner arc plays by, at the outer radius. If even
+    // the minimum scale cannot hold with a sane angle, the second ring is
+    // dropped for this layout (outerScale = 0) — never an icon off screen.
+    self.outerScale = 0;
+    self.outerHalfAngle = 0;
+    if(self.outerArcCount > 0) {
+        CGFloat outer = kWheelOuterScale;
+        CGFloat farX = self.facingLeft ? self.center.x : width - self.center.x;
+        // Keep at least one icon's width of margin from the screen edge.
+        CGFloat xRoom = farX - self.iconSize * .5 - 8;
+        CGFloat outerHalf = self.halfAngle;
+        for(NSInteger attempt = 0; attempt < 24; attempt++) {
+            CGFloat a = self.belly * self.radius * outer;
+            CGFloat outerSpanX = a * cos(outerHalf);
+            if(outerSpanX <= xRoom) break;
+            // Flatten first; shrink the scale only once the angle is at its floor.
+            if(outerHalf > .55) outerHalf = MAX(.55, outerHalf - (CGFloat)M_PI / 48);
+            else outer = MAX(kWheelOuterScaleMin, outer - .05);
+            if(outer <= kWheelOuterScaleMin && outerHalf <= .55) {
+                outerSpanX = a * cos(outerHalf);
+                if(outerSpanX > xRoom) outer = 0;
+                break;
+            }
+        }
+        if(outer > 0) {
+            CGFloat outerRadius = self.radius * outer;
+            CGFloat outerReachLimit = headroom - self.iconSize * .5 - 6;
+            if(outerReachLimit < outerRadius) {
+                // Flatten until the outer ends fit under the same headroom.
+                CGFloat fit = (CGFloat)asin((double)MAX(0, outerReachLimit) / MAX(outerRadius, 1));
+                if(fit < .55) outer = 0;           // too tall a shape: drop the ring
+                else if(fit < outerHalf) outerHalf = fit;
+            }
+        }
+        if(outer > 0) {
+            self.outerScale = outer;
+            self.outerHalfAngle = outerHalf;
+        }
     }
     // No two icons ever touch: the real distance between neighbouring icons
     // on the ellipse is sampled (the tightest pair decides), which replaces
@@ -183,13 +249,20 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [self relayoutLive];
 }
 
+// v1.3.4: the radius the desktop strip measures from — the outermost ring
+// there is. Callers run after layoutInSize, so outerScale is settled.
+- (CGFloat)outermostRadius {
+    return self.radius * (self.outerScale > 0 ? self.outerScale : 1);
+}
+
 - (void)relayoutLive {
     if(!self.active || !self.view) return;
     [self layoutInSize:self.view.bounds.size];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.ringLayer.path = [self ringPath].CGPath;
-    self.homeArcLayer.path = [self tierArcPathAtRadius:self.radius + self.homeGap].CGPath;
+    if(self.outerRingLayer) self.outerRingLayer.path = [self outerRingPath].CGPath;
+    self.homeArcLayer.path = [self tierArcPathAtRadius:[self outermostRadius] + self.homeGap].CGPath;
     [CATransaction commit];
     CGFloat iconSize = self.iconSize;
     for(NSInteger i = 0; i < (NSInteger)self.iconViews.count; i++) {
@@ -207,7 +280,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     self.homeGap = fmax(12, fmin(140, gap));
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    self.homeArcLayer.path = [self tierArcPathAtRadius:self.radius + self.homeGap].CGPath;
+    self.homeArcLayer.path = [self tierArcPathAtRadius:[self outermostRadius] + self.homeGap].CGPath;
     [CATransaction commit];
 }
 
@@ -273,6 +346,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     self.view = nil;
     self.iconViews = nil;
     self.ringLayer = nil;
+    self.outerRingLayer = nil;
     self.homeArcLayer = nil;
     self.active = NO;
     self.hoverIndex = -1;
@@ -290,10 +364,40 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [overlay.layer addSublayer:ring];
     self.ringLayer = ring;
 
-    CAShapeLayer *home = [self tierArcLayerAtRadius:self.radius + self.homeGap
+    // v1.3.4: the second ring's guide — same dashed arc, fainter (alpha .14),
+    // so the two rings read as one wheel with two layers, not two wheels.
+    if(self.outerScale > 0 && self.outerArcCount > 0) {
+        CAShapeLayer *outer = [CAShapeLayer layer];
+        outer.path = [self outerRingPath].CGPath;
+        outer.fillColor = UIColor.clearColor.CGColor;
+        outer.strokeColor = [UIColor colorWithWhite:1 alpha:.14].CGColor;
+        outer.lineWidth = 1;
+        outer.lineDashPattern = @[@4, @7];
+        outer.opacity = 0;
+        [overlay.layer addSublayer:outer];
+        self.outerRingLayer = outer;
+    }
+
+    CAShapeLayer *home = [self tierArcLayerAtRadius:[self outermostRadius] + self.homeGap
                                               color:[UIColor colorWithRed:.98 green:.78 blue:.20 alpha:1]];
     [overlay.layer addSublayer:home];
     self.homeArcLayer = home;
+}
+
+// v1.3.4: the outer guide arc — the inner arc's geometry scaled by
+// outerScale, with the outer's own clamped half angle, same belly squash.
+- (UIBezierPath *)outerRingPath {
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:self.center
+                                                         radius:self.radius * self.outerScale
+                                                     startAngle:self.baseAngle - self.outerHalfAngle
+                                                       endAngle:self.baseAngle + self.outerHalfAngle
+                                                      clockwise:self.facingLeft];
+    if(self.belly != 1) {
+        CGAffineTransform squash = CGAffineTransformMake(self.belly, 0, 0, 1,
+                                                          self.center.x * (1 - self.belly), 0);
+        [path applyTransform:squash];
+    }
+    return path;
 }
 
 - (CAShapeLayer *)tierArcLayerAtRadius:(CGFloat)r color:(UIColor *)color {
@@ -342,7 +446,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
 - (NSInteger)arcOrdinalForIndex:(NSInteger)index {
     NSInteger ordinal = 0;
     for(NSInteger i = 0; i < index && i < (NSInteger)self.items.count; i++)
-        if(![self.items[(NSUInteger)i][@"dock"] boolValue]) ordinal++;
+        if(![self.items[(NSUInteger)i][@"dock"] boolValue] && ![self.items[(NSUInteger)i][@"ring"] boolValue]) ordinal++;
     return ordinal;
 }
 
@@ -350,6 +454,25 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     NSInteger seen = 0;
     for(NSInteger i = 0; i < (NSInteger)self.items.count; i++) {
         if([self.items[(NSUInteger)i][@"dock"] boolValue]) continue;
+        if([self.items[(NSUInteger)i][@"ring"] boolValue]) continue;
+        if(seen == ordinal) return i;
+        seen++;
+    }
+    return -1;
+}
+
+// v1.3.4: the outer ring's own ordinals, over the @"ring"-marked items.
+- (NSInteger)outerOrdinalForIndex:(NSInteger)index {
+    NSInteger ordinal = 0;
+    for(NSInteger i = 0; i < index && i < (NSInteger)self.items.count; i++)
+        if([self.items[(NSUInteger)i][@"ring"] boolValue]) ordinal++;
+    return ordinal;
+}
+
+- (NSInteger)outerIndexForOrdinal:(NSInteger)ordinal {
+    NSInteger seen = 0;
+    for(NSInteger i = 0; i < (NSInteger)self.items.count; i++) {
+        if(![self.items[(NSUInteger)i][@"ring"] boolValue]) continue;
         if(seen == ordinal) return i;
         seen++;
     }
@@ -376,6 +499,19 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
         if(h > 0) y = MIN(y, h - self.iconSize * .5 - 6);
         return CGPointMake(self.center.x, y);
     }
+    // v1.3.4: outer-ring items sit on the scaled arc, spread by their own
+    // clamped half angle; the belly squash applies to the bulge axis only,
+    // exactly like the inner arc.
+    if([self.items[(NSUInteger)index][@"ring"] boolValue] && self.outerScale > 0) {
+        if(self.outerArcCount <= 1) {
+            return CGPointMake(self.center.x + cos(self.baseAngle) * self.radius * self.outerScale * self.belly,
+                               self.center.y + sin(self.baseAngle) * self.radius * self.outerScale);
+        }
+        CGFloat t = (CGFloat)[self outerOrdinalForIndex:index] / (CGFloat)(self.outerArcCount - 1);
+        CGFloat angle = self.baseAngle - self.outerHalfAngle + t * (self.outerHalfAngle * 2);
+        return CGPointMake(self.center.x + cos(angle) * self.radius * self.outerScale * self.belly,
+                           self.center.y + sin(angle) * self.radius * self.outerScale);
+    }
     CGFloat angle = [self angleForOrdinal:[self arcOrdinalForIndex:index] count:self.arcCount];
     // v1.3: the belly squash hits the bulge axis only, so the icons keep
     // their angles (the spread setting owns those) and only the belly moves.
@@ -394,6 +530,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
         // crossed into it; a preview has no finger, so it shows from the start
         // or the "yellow arc distance" slider would move something invisible.
         self.homeArcLayer.opacity = 1;
+        if(self.outerRingLayer) self.outerRingLayer.opacity = 1;
         [CATransaction commit];
         for(UIImageView *image in self.iconViews) {
             image.transform = CGAffineTransformIdentity;
@@ -404,6 +541,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     [CATransaction begin];
     [CATransaction setAnimationDuration:.12];
     self.ringLayer.opacity = 1;
+    if(self.outerRingLayer) self.outerRingLayer.opacity = 1;
     [CATransaction commit];
     [self.iconViews enumerateObjectsUsingBlock:^(UIImageView *image, NSUInteger index, BOOL *stop) {
         [UIView animateWithDuration:.34 delay:index * .018
@@ -428,9 +566,9 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     if(self.belly != 1) dx = dx / self.belly;
     CGFloat distance = hypot(dx, dy);
 
-    // Tier by distance from the bead: past the ring plus the gap is the
-    // desktop strip.
-    NSInteger tier = distance >= self.radius + self.homeGap ? 1 : 0;
+    // Tier by distance from the bead: past the outermost ring plus the gap is
+    // the desktop strip.
+    NSInteger tier = distance >= [self outermostRadius] + self.homeGap ? 1 : 0;
     if(tier != self.tier) {
         self.tier = tier;
         [self reflectTier];
@@ -445,7 +583,38 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
             CGPoint dock = [self iconCenterAtIndex:self.dockIndex];
             if(hypot(point.x - dock.x, point.y - dock.y) <= self.iconSize) index = self.dockIndex;
         }
-        if(index < 0 && self.arcCount > 0) {
+        // v1.3.4: two rings pick by a radial band first. The band edge sits
+        // between the rings (outer radius minus half a ring gap), so a finger
+        // near an inner icon can never read as the outer ring and vice versa.
+        if(index < 0 && self.arcCount > 0 && self.outerScale > 0 && self.outerArcCount > 0) {
+            CGFloat bandEdge = self.radius * self.outerScale - self.iconSize * kWheelRingGap * .5;
+            if(distance < bandEdge) {
+                CGFloat relative = atan2(dy, dx) - self.baseAngle;
+                while(relative > M_PI) relative -= 2 * M_PI;
+                while(relative < -M_PI) relative += 2 * M_PI;
+                CGFloat half = self.halfAngle;
+                CGFloat t = self.arcCount <= 1 ? .5 : (relative + half) / (half * 2);
+                t = MIN(MAX(t, 0), 1);
+                NSInteger ordinal = (NSInteger)llround(t * (CGFloat)(self.arcCount - 1));
+                if(ordinal < 0) ordinal = 0;
+                if(ordinal > self.arcCount - 1) ordinal = self.arcCount - 1;
+                index = [self arcIndexForOrdinal:ordinal];
+            } else {
+                CGFloat relative = atan2(dy, dx) - self.baseAngle;
+                while(relative > M_PI) relative -= 2 * M_PI;
+                while(relative < -M_PI) relative += 2 * M_PI;
+                CGFloat half = self.outerHalfAngle;
+                CGFloat t = self.outerArcCount <= 1 ? .5 : (relative + half) / (half * 2);
+                t = MIN(MAX(t, 0), 1);
+                NSInteger ordinal = (NSInteger)llround(t * (CGFloat)(self.outerArcCount - 1));
+                if(ordinal < 0) ordinal = 0;
+                if(ordinal > self.outerArcCount - 1) ordinal = self.outerArcCount - 1;
+                index = [self outerIndexForOrdinal:ordinal];
+            }
+        }
+        // Single ring (the built-in layout, or the outer was dropped): the
+        // original angle match on the one arc.
+        if(index < 0 && self.arcCount > 0 && self.outerScale == 0) {
             CGFloat relative = atan2(dy, dx) - self.baseAngle;
             while(relative > M_PI) relative -= 2 * M_PI;
             while(relative < -M_PI) relative += 2 * M_PI;
@@ -514,11 +683,12 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     if(!self.active) { [self teardown]; return; }
     UIView *view = self.view;
     NSArray<UIImageView *> *icons = self.iconViews;
-    CAShapeLayer *ring = self.ringLayer, *home = self.homeArcLayer;
+    CAShapeLayer *ring = self.ringLayer, *outer = self.outerRingLayer, *home = self.homeArcLayer;
     self.active = NO;
     [CATransaction begin];
     [CATransaction setAnimationDuration:.14];
     ring.opacity = 0;
+    if(outer) outer.opacity = 0;
     home.opacity = 0;
     [CATransaction commit];
     [UIView animateWithDuration:.16 animations:^{
@@ -529,6 +699,7 @@ static const CFTimeInterval kWheelHapticDebounce = 0.10;
     self.view = nil;
     self.iconViews = nil;
     self.ringLayer = nil;
+    self.outerRingLayer = nil;
     self.homeArcLayer = nil;
     self.hoverIndex = -1;
     self.tier = 0;

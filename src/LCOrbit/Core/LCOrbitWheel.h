@@ -49,11 +49,16 @@ NS_ASSUME_NONNULL_BEGIN
 // and @"background": UIColor to sit on a disc. The shape is whatever
 // setShapeReach:span:bulge: last set (the built-in arc until then); icon size
 // and the dead zone scale with it.
+// v1.3.4: an item may carry @"ring": @YES to sit on the second, outer ring —
+// an arc scaled 1.55× from the same shape triple. Outer icons are the SAME
+// size as the inner ones (the visual hierarchy is the radial air, not smaller
+// icons); the outer arc flattens itself to stay on screen, and the wheel
+// falls back to one ring when the shape is too tight for two.
 // The view is a full-screen transparent overlay added to `view`; it never
 // receives touches itself.
 - (void)beginInView:(UIView *)view
               center:(CGPoint)center
-               items:(NSArray<NSDictionary *> *)items;
+                items:(NSArray<NSDictionary *> *)items;
 - (void)updatePoint:(CGPoint)point;
 // v1.3: re-lays out a running wheel around a new shape triple. The dashed
 // ring, the yellow strip and the icons all move in place — nothing is torn

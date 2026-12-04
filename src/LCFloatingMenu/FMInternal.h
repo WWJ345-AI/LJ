@@ -37,6 +37,12 @@
 @property(nonatomic,copy) void (^dockSettingsChanged)(void);
 - (void)commitStagedSlider;
 @end
+// v1.3.4: the wheel's own page — a live wheel preview pinned on top and the
+// wheel's groups (handle / fade / shape / behavior) in an accordion, one open
+// at a time. Same pattern as the sidebar page above.
+@interface FMWheelSettingsController : UIViewController
+- (void)rebuild;
+@end
 
 // ---------------------------------------------------------------------------
 // FMManager 公开接口（原 LCFloatingMenu.m 1925-2035 行）
@@ -392,12 +398,10 @@
 - (UIView *)gestureLegendRow:(NSString *)symbol title:(NSString *)title detail:(NSString *)detail;
 - (void)gestureSettingsInStack:(UIStackView *)s;
 - (void)settingWheelLiveSlider:(UIStackView *)s title:(NSString *)title key:(NSString *)key min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag format:(NSString *(^)(CGFloat))format hint:(NSString *)hintText;
-// v1.3: the wheel's shape as three decoupled sliders (reach/span/bulge —
-// they replaced the old 转盘大小 radius row) and the pref handover behind them.
-- (void)settingReachRow:(UIStackView *)s;
-- (void)settingSpanRow:(UIStackView *)s;
-- (void)settingBulgeRow:(UIStackView *)s;
-- (NSString *)wheelBulgeText:(CGFloat)value;
+// v1.3.4: 轮盘设置子页入口（外观页侧滑轮盘分支里的导航行）。
+- (void)openWheelSettings;
+// v1.3.4: settingReachRow/SpanRow/BulgeRow/IconSizeRow/ArcGapRow 五个包装方法
+// 声明已随实现删除（FMWheelSettings 直接用 settingWheelLiveSlider）。
 - (NSDictionary *)wheelShapeValues;
 // v1.3.1: 切换手势三选一（0 系统 LC / 1 微珠 / 2 侧滑轮盘），替换旧「多任务切换模式」。
 - (NSInteger)switchGestureIndex;

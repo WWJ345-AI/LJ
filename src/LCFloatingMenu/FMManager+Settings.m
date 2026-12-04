@@ -353,46 +353,20 @@
         [legendRows addObject:[self gestureLegendRow:item[0] title:item[1] detail:item[2]]];
     UIView *legendCard=FMCreateGroupedCard(legendRows,16);
     if(legendCard) [s addArrangedSubview:legendCard];
-    // v1.3.1: 把手自己的样式：凸出宽度/长度/透明度独立可调（默认长度 56，比
-    // 微珠短）；「隐藏微珠」那套换成停手自动淡化——停手多久淡、淡到多透可调。
-    [self section:@"把手样式" sub:nil in:s];
-    [self settingValueSlider:s title:@"凸出宽度" key:@"edgeHandleReach" min:14 max:34 def:22 tag:55
-                        format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}];
-    [self settingValueSlider:s title:@"长度" key:@"edgeHandleLength" min:40 max:120 def:56 tag:56
-                        format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}];
-    [self settingValueSlider:s title:@"透明度" key:@"edgeHandleAlpha" min:0.20 max:1.00 def:0.50 tag:57
-                        format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}];
-    [self settingSwitch:s title:@"停手自动淡化" key:@"edgeHandleAutoFade" defaultValue:YES tag:58];
-    if(BoolPref(@"edgeHandleAutoFade",YES)) {
-        [self settingValueSlider:s title:@"停手多久淡化" key:@"edgeHandleFadeDelay" min:3 max:30 def:8 tag:59
-                            format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 秒",v];}];
-        [self settingValueSlider:s title:@"淡化后的透明度" key:@"edgeHandleFadedAlpha" min:0 max:0.60 def:0.30 tag:60
-                            format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}];
-    }
-    [self settingSwitch:s title:@"向内拉直接回桌面（不出转盘）" key:@"wheelDirectHome" defaultValue:NO tag:45];
-    // v1.3.2: 长按时长滑杆已去重——微珠分支与把手分支原来是同一个键 holdOpenSeconds
-    // 的两个滑杆；统一留在微珠分支，把手与微珠共用一个键，改一处两边都生效。
+    // v1.3.4: 本分支从 22 行瘦身——把手样式/停手淡化/转盘形状/转盘行为（含
+    // 第二圈、向内拉回桌面、显示形式）整组搬进「轮盘设置」子页（微珠侧边栏
+    // 同款手风琴），翻不过来的问题在子页里一次展开一组地解决。
     [self settingValueSlider:s title:@"转盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
-                      format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
-    // v1.3: the shape in three decoupled dimensions — stretch, opening, bulge
-    // (they replace the old 转盘大小 radius slider).
-    [self settingReachRow:s];
-    [self settingSpanRow:s];
-    [self settingBulgeRow:s];
-    [self settingIconSizeRow:s];
-    [self settingArcGapRow:s];
-    // v1.3.1: the presentation row only exists where it means something —
-    // multitask on (tasks to present) and the wheel as the gesture. The
-    // multitask switch rebuilds this page, so the row follows it live.
-    if(FMHostUI() && [LCOrbitMultitask isEnabled]) {
-        [self spacer:s size:10];
-        [self section:@"显示形式" sub:@"多任务开着时任务窗口的呈现：iPhone 阶梯卡片，或 iPad 布局（支持多窗口时交给系统，单窗口宿主以 LC 网格呈现）。" in:s];
-        UISegmentedControl *presentation=[[UISegmentedControl alloc] initWithItems:@[@"iPhone",@"iPad"]];
-        presentation.selectedSegmentIndex=[LCOrbitMultitask taskSwitcherPresentation];
-        presentation.accessibilityLabel=@"任务呈现方式";
-        [presentation addTarget:self action:@selector(multitaskPresentationChanged:) forControlEvents:UIControlEventValueChanged];
-        [self addRow:presentation height:38 to:s];
-    }
+                       format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}];
+    [self spacer:s size:10];
+    [self addRow:FMSettingsNavigationRow(@"轮盘设置",@"把手样式、停手淡化、转盘形状与第二圈、向内拉回桌面",
+        @"slider.horizontal.3",nil,self,@selector(openWheelSettings)) height:60 to:s];
+}
+// v1.3.4: 轮盘设置子页入口（微珠「侧边栏」入口的同款对应物）。
+- (void)openWheelSettings {
+    FMWheelSettingsController *controller=[FMWheelSettingsController new];
+    [self.settingsNavigation pushViewController:controller animated:YES];
+    FMLog(@"settings-open",@"wheel-settings");
 }
 - (void)settingSwitch:(UIStackView*)s title:(NSString*)title key:(NSString*)key defaultValue:(BOOL)def tag:(NSInteger)tag {
     UIView *row=[self switchRowWithTitle:title key:key defaultValue:def tag:tag];
@@ -520,6 +494,8 @@
     if(tag==57||tag==60) return [NSString stringWithFormat:@"%.0f%%",value*100];
     if(tag==59) return [NSString stringWithFormat:@"%.0f 秒",value];
     if(tag==39) return [NSString stringWithFormat:@"%.0f 个",value];
+    // v1.3.4: 第二圈数量（实际下限 = 内圈+2，构建时夹紧）。
+    if(tag==62) return [NSString stringWithFormat:@"%.0f 个",value];
     if(tag==46) return [NSString stringWithFormat:@"%.2f 秒",value];
     return [NSString stringWithFormat:@"%.0f 点",value];
 }
@@ -536,6 +512,8 @@
     if(tag==57) return @"edgeHandleAlpha";
     if(tag==59) return @"edgeHandleFadeDelay";
     if(tag==60) return @"edgeHandleFadedAlpha";
+    // v1.3.4: 第二圈数量（轮盘行为分组）。
+    if(tag==62) return @"wheelOuterCount";
     if(tag==29) return @"keepAliveMinutes";
     if(tag==46) return @"holdOpenSeconds";
     return nil;
@@ -556,8 +534,10 @@
     // The wheel sliders are continuous: while the thumb is down only the
     // label and the live wheel follow, and the write waits for release.
     // v1.3: the spread (41) and belly (42) rows drive the same live wheel.
+    // v1.3.4: the second-ring count (62) rebuilds the live wheel too — the
+    // outer ring's item count is part of what the preview shows.
     if(slider.tag==39 || slider.tag==40 || slider.tag==41 || slider.tag==42
-       || slider.tag==43 || slider.tag==44) {
+       || slider.tag==43 || slider.tag==44 || slider.tag==62) {
         [self updateWheelPreviewForSlider:slider value:value];
         // Whether the icon size had to be cut depends on the ring and the app
         // count too, so its label is refreshed after any wheel slider moved.
@@ -1039,6 +1019,8 @@
         case 36:key=@"hideOrbLandscape";break;
         case 45:key=@"wheelDirectHome";break;
         case 58:key=@"edgeHandleAutoFade";break;
+        // v1.3.4: 第二圈（轮盘行为分组，见 FMWheelSettingsController）。
+        case 61:key=@"wheelOuterEnabled";break;
         case 4:key=AppPref();break;
         default:return;
     }
@@ -1057,6 +1039,11 @@
         [self updateSettingsContent];
     }
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
+    // v1.3.4: 第二圈开关——数量行跟着出现/消失：原地重建当前页。
+    if(sw.tag==61) {
+        FMLog(@"edge-wheel",sw.isOn?@"second-ring on":@"second-ring off");
+        [self updateSettingsContent];
+    }
     if(sw.tag==24) {
         FMLog(@"lock-ban-right-landscape",sw.isOn?@"on":@"off");
     }
