@@ -49,12 +49,26 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // 进页亮一次真轮盘当预览底图（滑杆一拖它就跟着变形）。
-    [[FMManager shared] showWheelPreview];
+    // v1.3.5 修复：1.3.4 进页亮一次预览后关不掉——自动收起只挂在「滑杆松手」
+    // 上，主动显示的轮盘没人收。现在进页亮 3 秒自动收；拖滑杆时滑杆自己的
+    // 机制实时出预览、松手 1.5 秒收（见 attachWheelPreviewToSlider）。
+    [self showPreviewTemporarily];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autoHidePreview) object:nil];
+    [[FMManager shared] hideWheelPreview];
+}
+
+// 进页/展开分组时的短暂预览：亮 3 秒自己收走，不等滑杆。
+- (void)showPreviewTemporarily {
+    [[FMManager shared] showWheelPreview];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autoHidePreview) object:nil];
+    [self performSelector:@selector(autoHidePreview) withObject:nil afterDelay:3];
+}
+
+- (void)autoHidePreview {
     [[FMManager shared] hideWheelPreview];
 }
 
@@ -309,6 +323,7 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     BOOL opening=self.openGroup!=group;
     self.openGroup=opening?group:-1;
     [self applyVisibilityAnimated:YES];
-    if(opening) [[FMManager shared] showWheelPreview];
+    // v1.3.5: 展开分组亮 3 秒预览（自己收走），不再常驻。
+    if(opening) [self showPreviewTemporarily];
 }
 @end

@@ -26,6 +26,15 @@ static const CGFloat kWheelOuterScaleMin = 1.35;
 // Icons never leave this much air between the two rings (centre to centre),
 // so hovering an inner icon can never look like hovering an outer one.
 static const CGFloat kWheelRingGap = 1.6;
+// v1.3.5: the running-app dot. An item with @"running":@YES gets a green
+// dot with a thin white ring at the icon's top-right corner — the ring keeps
+// the dot readable on green wallpapers/icons, the dot scales with the icon
+// (6pt floor). No breathing animation: the wheel lives under a finger.
+static const CGFloat kWheelRunDotRatio = .28;
+static const CGFloat kWheelRunDotMin = 6.0;
+static const CGFloat kWheelRunDotRing = 1.5;
+// The dot's view tag, so relayoutLive can find it under its icon again.
+static const NSInteger kWheelRunDotTag = 9405;
 
 @interface LCOrbitWheel ()
 @property(nonatomic, readwrite, getter=isActive) BOOL active;
@@ -272,6 +281,14 @@ static const CGFloat kWheelRingGap = 1.6;
         image.frame = CGRectMake(0, 0, iconSize, iconSize);
         image.layer.cornerRadius = disc ? iconSize * .5 : iconSize * .24;
         image.center = [self iconCenterAtIndex:i];
+        // v1.3.5: the running dot follows its icon's new size/position.
+        UIView *dot = [image viewWithTag:kWheelRunDotTag];
+        if(dot) {
+            CGFloat side = MAX(kWheelRunDotMin, iconSize * kWheelRunDotRatio);
+            CGFloat total = side + kWheelRunDotRing * 2;
+            dot.frame = CGRectMake(iconSize - side, 0, total, total);
+            dot.layer.cornerRadius = total * .5;
+        }
     }
 }
 
@@ -439,8 +456,32 @@ static const CGFloat kWheelRingGap = 1.6;
         image.isAccessibilityElement = NO;
         [overlay addSubview:image];
         [views addObject:image];
+        // v1.3.5: the running-app dot at the icon's top-right corner —
+        // green fill, thin white ring, clipped nothing (sits on the corner,
+        // half over the icon, half over the wallpaper).
+        if([item[@"running"] boolValue]) {
+            [self addRunningDotToIcon:image];
+        }
     }
     self.iconViews = views;
+}
+
+// v1.3.5: the dot is a subview pinned to the icon's top-right corner; the
+// relayout path (relayoutLive) re-places it through the same tag lookup, so
+// a live shape drag moves dot and icon as one.
+- (void)addRunningDotToIcon:(UIImageView *)icon {
+    CGFloat side = MAX(kWheelRunDotMin, icon.frame.size.width * kWheelRunDotRatio);
+    CGFloat total = side + kWheelRunDotRing * 2;
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(icon.frame.size.width - side, 0, total, total)];
+    dot.tag = kWheelRunDotTag;
+    dot.backgroundColor = [UIColor colorWithRed:.20 green:.78 blue:.28 alpha:1];
+    dot.layer.cornerRadius = total * .5;
+    // The white ring: the dot's own border, inset so the green reads at a
+    // constant size on any wallpaper.
+    dot.layer.borderColor = [UIColor colorWithWhite:1 alpha:.92].CGColor;
+    dot.layer.borderWidth = kWheelRunDotRing;
+    dot.userInteractionEnabled = NO;
+    [icon addSubview:dot];
 }
 
 - (NSInteger)arcOrdinalForIndex:(NSInteger)index {

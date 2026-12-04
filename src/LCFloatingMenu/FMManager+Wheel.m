@@ -25,7 +25,8 @@
         }
         UIImage *icon=FMWheelIconForTask(task);
         if(!icon) icon=[UIImage systemImageNamed:@"app.fill"];
-        [live addObject:@{@"icon":icon,@"title":task[@"title"]?:@"",@"payload":task}];
+        // v1.3.5: 在跑的任务带绿点标记（LCOrbitWheel 在图标右上角画状态圆点）。
+        [live addObject:@{@"icon":icon,@"title":task[@"title"]?:@"",@"payload":task,@"running":@YES}];
     }
     // Apps that are not up yet, so the ring can launch something new.
     NSMutableArray *idle=[NSMutableArray array];
