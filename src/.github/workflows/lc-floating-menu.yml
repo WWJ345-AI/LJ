@@ -5,7 +5,7 @@ run-name: FloatingMenu ${{ github.ref_type == 'tag' && 'release' || 'build' }} -
 # A semantic-version tag is pushed only when a formal release is requested.
 on:
   push:
-    branches: [lcss-original, feat/uikit-guest-safe-area]
+    branches: [lcss-original, feat/uikit-guest-safe-area, v1.3]
     tags:
       - '*.*.*'
     paths:
@@ -37,7 +37,9 @@ jobs:
             echo "::error::Use a tag such as 1.0.1 (no v prefix or build suffix)."
             exit 1
           }
-          SOURCE_VERSION="$(sed -n 's/^#define FM_MENU_VERSION @"\([^"]*\)".*$/\1/p' LCFloatingMenu/LCFloatingMenu.m | head -n 1)"
+          # v1.3.13+: FM_MENU_VERSION moved from LCFloatingMenu.m to FMKit.h.
+          SOURCE_VERSION="$(sed -n 's/^#define FM_MENU_VERSION @"\([^"]*\)".*$/\1/p' LCFloatingMenu/FMKit.h | head -n 1)"
+          [[ -n "$SOURCE_VERSION" ]] || SOURCE_VERSION="$(sed -n 's/^#define FM_MENU_VERSION @"\([^"]*\)".*$/\1/p' LCFloatingMenu/LCFloatingMenu.m | head -n 1)"
           [[ "$VERSION" == "$SOURCE_VERSION" ]] || {
             echo "::error::Tag $VERSION does not match FM_MENU_VERSION $SOURCE_VERSION"
             exit 1
@@ -84,17 +86,24 @@ jobs:
 
           # Keep the actual .dylib name unchanged in BOTH releases.
           # Release notes from this tag are published with the binary.
+          # v1.3.16+: attach the Chinese usage notes (build/release-notes-<v>.txt)
+          # as a second asset so users know how to install and what changed.
           NOTES="LCFloatingMenu/RELEASE_NOTES_${VERSION}.md"
           if [[ ! -s "$NOTES" ]]; then
             NOTES="dist/release-notes.txt"
             printf 'Verified iOS arm64 dylib from tag %s (commit %s). Import and re-sign in LiveContainer.\n' "$TAG" "$GITHUB_SHA" > "$NOTES"
           fi
+          EXTRA_ASSETS=()
+          if [[ -s "build/release-notes-${VERSION}.txt" ]]; then
+            cp "build/release-notes-${VERSION}.txt" "dist/使用说明-${VERSION}.txt"
+            EXTRA_ASSETS+=("dist/使用说明-${VERSION}.txt")
+          fi
           # A version tag is immutable; re-running updates its asset only.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$BINARY" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" "$BINARY" "${EXTRA_ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES"
           else
-            gh release create "$TAG" "$BINARY" \
+            gh release create "$TAG" "$BINARY" "${EXTRA_ASSETS[@]}" \
               --repo "$GITHUB_REPOSITORY" --verify-tag --target "$GITHUB_SHA" \
               --title "LCFloatingMenu $VERSION" \
               --notes-file "$NOTES" \
