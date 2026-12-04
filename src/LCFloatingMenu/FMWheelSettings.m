@@ -27,6 +27,12 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    // v1.3.6 修复：1.3.4/1.3.5 里这四个数组从未初始化——addObject: 全发给 nil，
+    // 分组行没被记录、applyVisibility 无行可加，分组永远打不开。
+    if(!self.bodyRows) self.bodyRows=[NSMutableArray array];
+    if(!self.groupStacks) self.groupStacks=[NSMutableArray array];
+    if(!self.chevrons) self.chevrons=[NSMutableArray array];
+    if(!self.headers) self.headers=[NSMutableArray array];
     self.title=@"轮盘设置";
     self.view.backgroundColor=FMThemeColor(FMColorBackground);
     if(@available(iOS 11.0,*))

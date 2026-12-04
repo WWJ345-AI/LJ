@@ -14,18 +14,25 @@ static const CGFloat kWheelHomeGap = 48.0;
 static const CGFloat kWheelIconGap = 26.0;
 // Icons are never allowed closer than this, whatever the settings ask for:
 // the requested size is cut until this much air fits.
-static const CGFloat kWheelMinIconAir = 4.0;
+// v1.3.6: 4 → 10——内圈图标间要有透气的空隙（此前 4pt 贴脸，看着挤）。
+static const CGFloat kWheelMinIconAir = 10.0;
 // A haptic fires only when the selection has been steady for this long.
 static const CFTimeInterval kWheelHapticDebounce = 0.10;
 // v1.3.4: the second ring. The outer arc is the shape scaled by this factor;
 // below the minimum factor there is no room for a second ring at all and the
 // wheel quietly stays single. The outer icons are the same size as the inner
 // ones — the hierarchy is the radial air between the rings.
-static const CGFloat kWheelOuterScale = 1.55;
-static const CGFloat kWheelOuterScaleMin = 1.35;
+// v1.3.6: 1.55 → 1.72 / 1.35 → 1.50——外圈贴内圈太紧，径向留白拉开；
+// 环形间隙系数 1.6 → 1.8（命中分带的安全空隙同步放大）。
+static const CGFloat kWheelOuterScale = 1.72;
+static const CGFloat kWheelOuterScaleMin = 1.50;
 // Icons never leave this much air between the two rings (centre to centre),
 // so hovering an inner icon can never look like hovering an outer one.
-static const CGFloat kWheelRingGap = 1.6;
+static const CGFloat kWheelRingGap = 1.8;
+// v1.3.6: the outer arc uses a smaller half angle than the inner one — its
+// own angle shrinks by this factor so the two rings do not read as stacked
+// columns; the axial air between a pair of rings opens up.
+static const CGFloat kWheelOuterAngleShrink = .88;
 // v1.3.5: the running-app dot. An item with @"running":@YES gets a green
 // dot with a thin white ring at the icon's top-right corner — the ring keeps
 // the dot readable on green wallpapers/icons, the dot scales with the icon
@@ -194,7 +201,10 @@ static const NSInteger kWheelRunDotTag = 9405;
         CGFloat farX = self.facingLeft ? self.center.x : width - self.center.x;
         // Keep at least one icon's width of margin from the screen edge.
         CGFloat xRoom = farX - self.iconSize * .5 - 8;
-        CGFloat outerHalf = self.halfAngle;
+        // v1.3.6: the outer arc keeps a smaller half angle than the inner one
+        // (kWheelOuterAngleShrink) — the two rings part axially instead of
+        // stacking into columns.
+        CGFloat outerHalf = self.halfAngle * kWheelOuterAngleShrink;
         for(NSInteger attempt = 0; attempt < 24; attempt++) {
             CGFloat a = self.belly * self.radius * outer;
             CGFloat outerSpanX = a * cos(outerHalf);
