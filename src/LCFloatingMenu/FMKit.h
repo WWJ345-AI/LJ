@@ -291,9 +291,9 @@ extern UIView *FMDockCard(UIStackView *rows);
 - (void)setOpen:(BOOL)open animated:(BOOL)animated;
 - (void)replay;
 @end
-// v1.3.2: 原此处的六个 extern 重复声明块（FMDropletPullDistance/FMWheelIconForTask/
-// FMBadgeCornerInset/FMRunningBreathingLight/FMDrawAppIcon/sHasAttemptedAutoLaunch，
-// 与上方逐字相同）已删；FMDropletPullDistance 随死旗标链整体删除。
+// v1.3.2/1.3.3: 原此处的六个 extern 重复声明块已删（与上方逐字相同）；
+// FMDropletPullDistance 随死旗标链删除。FMWheelIconForTask 唯一声明曾一并误删，补回。
+extern UIImage *FMWheelIconForTask(NSDictionary *task);
 extern CGFloat FMBadgeCornerInset(CGFloat size,CGFloat side);
 extern UIView *FMRunningBreathingLight(CGFloat size);
 extern void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL current);
