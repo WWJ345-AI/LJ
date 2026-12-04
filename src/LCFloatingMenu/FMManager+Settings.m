@@ -1039,14 +1039,18 @@
     if(sw.tag==36) [self draw];
     if(sw.tag==58) {
         FMLog(@"edge-wheel",sw.isOn?@"auto-fade on":@"auto-fade off");
-        // 停手多久/淡化透明度两行只在开关开着时存在：原地重建页面。
-        [self updateSettingsContent];
+        // v1.3.12: 停手多久/淡化透明度两行只在开关开着时存在——轮盘设置
+        // 子页现在自己监听开关原地重建（见 pageSwitchChanged:），这里不再
+        // 触发跨页全局重建（updateSettingsContent 重建整个导航栈，是
+        // 1.3.6 第二圈开关闪退的链路；关掉它，全局只留日志）。
     }
     if(sw.tag==45) FMLog(@"wheel-direct-home",sw.isOn?@"on":@"off");
-    // v1.3.4: 第二圈开关——数量行跟着出现/消失：原地重建当前页。
+    // v1.3.4: 第二圈开关——数量行跟着出现/消失：轮盘设置子页自己原地重建
+    // （pageSwitchChanged: 保留了展开的分组），这里只写偏好和日志。
+    // v1.3.12 修复闪退：去掉 updateSettingsContent 跨页重建——旧链路里
+    // 全局重建重进本页时数组/视图生命周期交错，是闪退主因。
     if(sw.tag==61) {
         FMLog(@"edge-wheel",sw.isOn?@"second-ring on":@"second-ring off");
-        [self updateSettingsContent];
     }
     if(sw.tag==24) {
         FMLog(@"lock-ban-right-landscape",sw.isOn?@"on":@"off");

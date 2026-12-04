@@ -161,6 +161,9 @@
 - (void)updateWheelPreviewForSlider:(UISlider *)slider value:(CGFloat)value;
 - (CGPoint)wheelPreviewCenterInHost:(UIView *)host;
 - (NSArray *)wheelItemsWithCount:(NSInteger)want;
+// v1.3.12: 轮盘条目（内圈数 + 外圈数量）。outerCount：-1 读偏好，
+// 0 = 自动（外圈 ≈ 内圈×1.6，疏密度与内圈一致），>0 = 固定数量。
+- (NSArray *)wheelItemsWithInner:(NSInteger)want outerCount:(NSInteger)outerWant;
 @end
 
 // ---------------------------------------------------------------------------

@@ -7,12 +7,17 @@
 // Running tasks first: those are one tap away. With nothing in the background
 // the wheel falls back to the launcher inventory so it is never empty.
 - (NSArray *)wheelItems {
-    return [self wheelItemsWithCount:(NSInteger)Clamp(FloatPref(@"wheelItemCount",6),4,8)];
+    return [self wheelItemsWithCount:(NSInteger)Clamp(FloatPref(@"wheelItemCount",5),3,9)];
 }
 // The count is a parameter so the settings preview can show a value the slider
 // is still deciding on, before it has been written anywhere.
 - (NSArray *)wheelItemsWithCount:(NSInteger)want {
-    want=(NSInteger)Clamp((CGFloat)want,4,8);
+    return [self wheelItemsWithInner:want outerCount:-1];
+}
+// v1.3.12: outerCount < 0 = 按偏好读（自动/固定都由已存值决定）；
+// 0 = 自动；> 0 = 固定数量。预览拖动时传实时值，落定前不写偏好。
+- (NSArray *)wheelItemsWithInner:(NSInteger)want outerCount:(NSInteger)outerWant {
+    want=(NSInteger)Clamp((CGFloat)want,3,9);
     NSMutableSet<NSString*> *seen=[NSMutableSet set];
     // Apps already in a multitask window.
     NSMutableArray *live=[NSMutableArray array];
@@ -115,15 +120,23 @@
     // 整体标 @"ring" 上外圈：收藏优先、其余按抽屉列表顺序（idle 本来就是
     // installedApps 顺序，把收藏提到前面），跳过内圈已有的（seen 已保证）。
     // 外圈数量恒 ≥ 内圈+2：用户调小内圈时外圈跟着收，但永远比内圈多。
+    // v1.3.12: 数量三态——自动（0，默认）：铺到和内圈一样的疏密度
+    // （外圈弧长约 1.5 倍、图标同大小 → 外圈 ≈ 内圈×1.6：5→8、6→10、
+    // 9→14，扇形展开节奏均衡）；固定（>0）：用户指定，仍夹 ≥ 内圈+2。
     if(BoolPref(@"wheelOuterEnabled",YES)) {
-        NSInteger outerWant=(NSInteger)Clamp(FloatPref(@"wheelOuterCount",10),6,14);
-        outerWant=MAX(outerWant,want+2);
+        NSInteger outerPref = outerWant<0 ? (NSInteger)round(FloatPref(@"wheelOuterCount",0)) : outerWant;
+        NSInteger outerCount;
+        if(outerPref<=0)
+            outerCount=(NSInteger)Clamp((CGFloat)llround((double)(want*1.6)),want+2,14);
+        else
+            outerCount=(NSInteger)Clamp((CGFloat)outerPref,6,14);
+        outerCount=MAX(outerCount,want+2);
         NSMutableArray *outer=[NSMutableArray array];
         // 收藏优先：抽屉里手动收藏的应用提到外圈最前（最显眼位置）。
         NSArray<NSString *> *pins=[self favorites];
         if(pins.count) {
             for(NSDictionary *item in idle) {
-                if((NSInteger)outer.count>=outerWant) break;
+                if((NSInteger)outer.count>=outerCount) break;
                 NSDictionary *app=item[@"payload"];
                 if(![app isKindOfClass:NSDictionary.class]) continue;
                 NSString *key=FMAppKey(app);
@@ -133,7 +146,7 @@
         }
         // 其余按抽屉列表顺序补足。
         for(NSDictionary *item in idle) {
-            if((NSInteger)outer.count>=outerWant) break;
+            if((NSInteger)outer.count>=outerCount) break;
             if([outer containsObject:item]) continue;
             [outer addObject:item];
         }
@@ -363,9 +376,21 @@
     }
     // A different app count changes which icons sit on the ring, so the wheel
     // is built again; preview mode has no pop-in, so nothing flickers.
+    // v1.3.12: 内圈数（39）拖动时带上外圈滑杆的实时值（外圈跟着内圈变，
+    // 双圈预览同步）；外圈数（62）拖动时带上内圈滑杆的实时值。另一根滑杆
+    // 不在拖动时读它的已存值。
     UIWindow *host=self.settingsWindow?:self.settingsScreen.window;
     if(!host) return;
-    NSArray *items=[self wheelItemsWithCount:(NSInteger)value];
+    NSInteger inner=(NSInteger)value;
+    NSInteger outer=-1;
+    UISlider *companion=nil;
+    if(slider.tag==39 || slider.tag==62) {
+        NSInteger companionTag=(slider.tag==39)?62:39;
+        companion=(UISlider *)[self.settingsScreen viewWithTag:companionTag];
+        if(companion && companion.isKindOfClass(UISlider.class) && companion.tracking)
+            outer=(NSInteger)round(companion.value);
+    }
+    NSArray *items=[self wheelItemsWithInner:inner outerCount:outer];
     if(items.count==0) return;
     [self applyWheelSettingsTo:wheel];
     [wheel beginInView:host

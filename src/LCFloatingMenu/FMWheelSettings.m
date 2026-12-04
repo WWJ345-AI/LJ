@@ -23,6 +23,8 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 @property(nonatomic,assign) NSInteger openGroup;
 // v1.3.7: 把手样式实时预览——把手画在预览卡片里，滑杆拖动时按当前值重建。
 @property(nonatomic,strong) UIView *handlePreviewHost;
+// v1.3.12: 本页 rebuild 进行中（开关事件的重建重入保险丝）。
+@property(nonatomic,assign) BOOL rebuilding;
 @end
 
 @implementation FMWheelSettingsController
@@ -250,14 +252,18 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 
 // 转盘行为：应用数/第二圈开关+数量/向内拉回桌面/显示形式。
 - (void)addBehaviorRows:(UIStackView *)rows manager:(FMManager *)manager {
-    [self add:[self valueRow:manager title:@"轮盘应用数" key:@"wheelItemCount" min:4 max:8 def:6 tag:39
+    // v1.3.12: 内圈 3-9（默认 5——图标更大更精致；旧值 4/8 夹进新范围，
+    // 老配置不用改）。0 = 自动在左端（外圈疏密度跟内圈走）。
+    [self add:[self valueRow:manager title:@"轮盘应用数" key:@"wheelItemCount" min:3 max:9 def:5 tag:39
                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个",v];}]
         to:rows group:FMWheelGroupBehavior];
     [self add:[self switchRow:manager title:@"第二圈应用（更多应用上外圈）" key:@"wheelOuterEnabled" def:YES tag:61]
         to:rows group:FMWheelGroupBehavior];
     if(BoolPref(@"wheelOuterEnabled",YES)) {
-        [self add:[self valueRow:manager title:@"第二圈应用数" key:@"wheelOuterCount" min:6 max:14 def:10 tag:62
-                            format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 个（至少比内圈多 2）",v];}]
+        // v1.3.12: 数量改为「自动 + 滑杆」——最左（0）= 自动：外圈铺到和内圈
+        // 一样的疏密度（内圈×1.6：5→8、6→10、9→14），扇形节奏均衡；往右是
+        // 固定数量。和「图标大小：最左边是跟随转盘」同一语言。
+        [self add:[self outerCountRow:manager]
             to:rows group:FMWheelGroupBehavior];
     }
     [self add:[self switchRow:manager title:@"向内拉直接回桌面（不出转盘）" key:@"wheelDirectHome" def:NO tag:45]
@@ -279,6 +285,34 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
         ]];
         [self add:holder to:rows group:FMWheelGroupBehavior];
     }
+}
+
+// v1.3.12: 第二圈数量行——0（最左）= 自动，1-14 = 固定个数（构建时仍保
+// 「至少比内圈多 2」）。continuous 跟手：拖动时预览里的双圈实时增减
+// （updateWheelPreviewForSlider 传实时值），松手落值写偏好。
+- (UIView *)outerCountRow:(FMManager *)manager {
+    UIStackView *s=[UIStackView new];
+    s.axis=UILayoutConstraintAxisVertical;
+    s.alignment=UIStackViewAlignmentFill;
+    [manager settingValueSlider:s title:@"第二圈应用数" key:@"wheelOuterCount" min:0 max:14 def:0 tag:62
+                         format:^NSString *(CGFloat v){
+        if(v<0.5) return @"自动";
+        return [NSString stringWithFormat:@"%.0f 个",v];
+    }];
+    UIView *row=s.arrangedSubviews.count?s.arrangedSubviews.lastObject:[UIView new];
+    UISlider *slider=[self firstSliderInView:row];
+    if(slider) {
+        slider.continuous=YES;
+        // 拖动中实时预览（valueSliderChanged: 对 62 有 tracking 守卫不写偏好）。
+        [slider addTarget:self action:@selector(outerSliderLive:) forControlEvents:UIControlEventValueChanged];
+    }
+    return row;
+}
+
+// 外圈滑杆拖动中：实时刷预览（双圈跟着变）+ 标签（自动/N 个）。
+- (void)outerSliderLive:(UISlider *)slider {
+    if(slider.tag!=62) return;
+    [[FMManager shared] updateWheelPreviewForSlider:slider value:slider.value];
 }
 
 // ---- row builders (thin wrappers over FMManager's, wrapped in a card)
@@ -353,26 +387,40 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     s.alignment=UIStackViewAlignmentFill;
     [manager settingSwitch:s title:title key:key defaultValue:def tag:tag];
     UIView *row=s.arrangedSubviews.count?s.arrangedSubviews.lastObject:[UIView new];
-    // v1.3.6: 开关拨动后本页要原地重建（数量行跟着出现/消失）。FMManager 的
-    // switchChanged: 会写偏好并重建导航栈里的页面，但重建不到本子页——
-    // 这里自己再挂一个监听（在 manager 的处理器之后触发，偏好已写好）。
-    for(UIView *sub in row.subviews) {
-        if([sub isKindOfClass:UISwitch.class]) {
-            UISwitch *sw=(UISwitch *)sub;
-            __weak typeof(self) weakSelf=self;
-            [sw addTarget:weakSelf action:@selector(pageSwitchChanged:) forControlEvents:UIControlEventValueChanged];
-            break;
-        }
+    // v1.3.12 修复闪退：1.3.6 只在 row.subviews 第一层找 UISwitch，但实际
+    // 结构是 card → 内层 stack → row → switch（第三层），永远找不到——
+    // 「本页原地重建」从未生效，数量行全靠 manager 的跨页全局重建
+    // （updateSettingsContent 重建整个导航栈）补场，闪退就出在那条链上。
+    // 现在递归找到真正的 UISwitch，把本地监听真挂上。
+    UISwitch *sw=[self firstSwitchInView:row];
+    if(sw) {
+        __weak typeof(self) weakSelf=self;
+        [sw addTarget:weakSelf action:@selector(pageSwitchChanged:) forControlEvents:UIControlEventValueChanged];
     }
     return row;
 }
 
+// 递归找行里的第一个 UISwitch（深度优先）。
+- (UISwitch *)firstSwitchInView:(UIView *)view {
+    for(UIView *sub in view.subviews) {
+        if([sub isKindOfClass:UISwitch.class]) return (UISwitch *)sub;
+        UISwitch *nested=[self firstSwitchInView:sub];
+        if(nested) return nested;
+    }
+    return nil;
+}
+
 // 本页开关的重建监听：偏好已被 FMManager 的 switchChanged: 写好，
 // 这里只负责把本页按新状态重建（保留展开的分组和滚动位置）。
+// v1.3.12: 加重建中标志——rebuild 会拆旧行建新行，期间旧开关若再发
+// 事件（拨动动画的尾巴）不处理，防止重建重入（闪退保险丝）。
 // 不亮预览（上版的教训：主动亮没有配套的收，会常驻盖住行）。
 - (void)pageSwitchChanged:(UISwitch *)sw {
+    if(self.rebuilding) return;
     NSInteger group=self.openGroup;
+    self.rebuilding=YES;
     [self rebuild];
+    self.rebuilding=NO;
     self.openGroup=group;
     [self applyVisibilityAnimated:YES];
 }
