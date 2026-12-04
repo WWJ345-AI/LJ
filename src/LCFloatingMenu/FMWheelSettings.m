@@ -49,26 +49,13 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // v1.3.5 修复：1.3.4 进页亮一次预览后关不掉——自动收起只挂在「滑杆松手」
-    // 上，主动显示的轮盘没人收。现在进页亮 3 秒自动收；拖滑杆时滑杆自己的
-    // 机制实时出预览、松手 1.5 秒收（见 attachWheelPreviewToSlider）。
-    [self showPreviewTemporarily];
+    // v1.3.6 修复：1.3.4/1.3.5 的进页主动预览已整个删除——轮盘画在设置窗口
+    // 最上层，一进页就亮会盖住分组行，选项没法点。现在预览只在拖动滑杆时
+    // 出现（attachWheelPreviewToSlider 的老机制：拖时实时出、松手 1.5 秒收）。
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autoHidePreview) object:nil];
-    [[FMManager shared] hideWheelPreview];
-}
-
-// 进页/展开分组时的短暂预览：亮 3 秒自己收走，不等滑杆。
-- (void)showPreviewTemporarily {
-    [[FMManager shared] showWheelPreview];
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(autoHidePreview) object:nil];
-    [self performSelector:@selector(autoHidePreview) withObject:nil afterDelay:3];
-}
-
-- (void)autoHidePreview {
     [[FMManager shared] hideWheelPreview];
 }
 
@@ -96,7 +83,7 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     ]];
     self.stack=stack;
     FMManager *manager=[FMManager shared];
-    [manager section:@"预览" sub:@"拖动下面的滑杆，屏幕上的真轮盘实时跟着变；松手后约一秒半自动收起，再拖又出现。" in:stack];
+    [manager section:@"预览" sub:@"展开分组拖动里面的滑杆，屏幕上的真轮盘实时跟着变；松手后约一秒半自动收起。" in:stack];
     for(NSInteger group=0;group<FMWheelGroupCount;group++) [self addGroup:(FMWheelGroup)group];
     [self applyVisibilityAnimated:NO];
     dispatch_async(dispatch_get_main_queue(),^{
@@ -323,7 +310,5 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     BOOL opening=self.openGroup!=group;
     self.openGroup=opening?group:-1;
     [self applyVisibilityAnimated:YES];
-    // v1.3.5: 展开分组亮 3 秒预览（自己收走），不再常驻。
-    if(opening) [self showPreviewTemporarily];
 }
 @end
