@@ -198,6 +198,8 @@ extern UIView *FMMakeGlowSeparator(CGRect frame);
 extern UIView *FMOrbLine(CGRect bounds, BOOL docksLeft);
 extern void FMSwizzle(Class cls, SEL orig, SEL swiz);
 extern BOOL FMShouldEnforceScreenAwake(void);
+// v1.3.2 误删过仅存声明（FMKit.m 在调用），FMEnsureWindowOrientationLayout 的重复声明清理后补回。
+extern void FMEnsureWindowOrientationLayout(void);
 extern UIInterfaceOrientationMask FMCurrentSupportedOrientations(UIViewController *vc);
 extern UIInterfaceOrientationMask FMHooked_appDelegate_supportedInterfaceOrientations(id self, SEL _cmd, UIApplication *application, UIWindow *window);
 extern void FMHookAppDelegate(id<UIApplicationDelegate> delegate);
