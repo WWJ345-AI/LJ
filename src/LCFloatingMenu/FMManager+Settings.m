@@ -548,6 +548,10 @@
             iconLabel.text=[self wheelIconSizeText:round(iconSlider.value)];
         if(slider.tracking) return;
     }
+    // v1.3.7: 把手三滑杆（55/56/57）改为连续跟手（驱动轮盘设置页的把手预览）——
+    // 拖动中只刷标签不写偏好不拆把手；落值由子页 handleSliderReleased: 在松手时
+    // 调回本方法（tracking 已结束）完成，同轮盘滑杆的老模式。
+    if((slider.tag==55||slider.tag==56||slider.tag==57) && slider.tracking) return;
     SetPref(key,@(value));
     if(slider.tag==29) [[LCOrbitKeepAlive shared] refreshConfiguration];
     // v1.3.1: 把手样式变了——拆掉旧的，下次 draw 按新样式重建（设置页盖着屏幕，

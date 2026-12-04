@@ -92,8 +92,13 @@
             if(i==0) slot=centre;                       // 最新居中
             else if(i%2==1) slot=centre+(i+1)/2;         // 次新放右侧
             else slot=centre-i/2;                        // 再次放左侧
+            // v1.3.7 修复：偶数链长时右侧最后一项越界（6 项算出槽 6 ≥ chainUsed），
+            // 旧代码把它硬 clamp 到 chainUsed-1，撞掉次新那一项并留下一个 NSNull
+            // 空洞——图标错位、有个位置永远空着。镜像放到左侧第一个空槽：
+            // 数学可证右侧奇数偏移集合与左侧偶数偏移集合互不相交，镜像必然落在
+            // 未占用的左侧空位，一次遍历无洞无碰撞。
+            if(slot>=chainUsed) slot=centre-((slot-centre)*2-1);
             if(slot<0) slot=0;
-            if(slot>=chainUsed) slot=chainUsed-1;
             items[(NSUInteger)slot]=chain[(NSUInteger)i];
         }
     }

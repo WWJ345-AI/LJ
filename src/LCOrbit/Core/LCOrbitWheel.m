@@ -484,11 +484,15 @@ static const NSInteger kWheelRunDotTag = 9405;
 // relayout path (relayoutLive) re-places it through the same tag lookup, so
 // a live shape drag moves dot and icon as one.
 - (void)addRunningDotToIcon:(UIImageView *)icon {
-    CGFloat side = MAX(kWheelRunDotMin, icon.frame.size.width * kWheelRunDotRatio);
+    // v1.3.7 修复：用布局定下的 self.iconSize 取尺寸——buildIconsInView 时
+    // 图标带着 0.6 倍入场缩放 transform，icon.frame 被同步缩小（40 点图标
+    // 只读出 24 点），绿点跟着偏小偏内。relayoutLive 路径早已用 iconSize，
+    // 两条路径现在一致：绿点中心恒压图标右上角点，与图标大小设置无关。
+    CGFloat side = MAX(kWheelRunDotMin, self.iconSize * kWheelRunDotRatio);
     CGFloat total = side + kWheelRunDotRing * 2;
     // v1.3.6: the dot's centre sits exactly on the icon's top-right corner
     // point — half over the icon, half over the wallpaper.
-    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(icon.frame.size.width - total * .5, -total * .5, total, total)];
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(self.iconSize - total * .5, -total * .5, total, total)];
     dot.tag = kWheelRunDotTag;
     dot.backgroundColor = [UIColor colorWithRed:.20 green:.78 blue:.28 alpha:1];
     dot.layer.cornerRadius = total * .5;

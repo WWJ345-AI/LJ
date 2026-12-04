@@ -418,6 +418,9 @@
 - (CGPoint)edgeHandleCenter;
 - (void)edgeHandleApplySide:(BOOL)left;
 - (void)edgeHandleBuildVisualInView:(UIView *)hit left:(BOOL)left;
+// v1.3.7: 把手样式实时预览——在轮盘设置页的「把手样式」卡片里画一个真实
+// 同款画法的把手（预览尺寸/透明度按传入值，不读全局偏好），拖滑杆时实时变形。
+- (void)buildEdgeHandlePreviewInView:(UIView *)host reach:(CGFloat)reach length:(CGFloat)length alpha:(CGFloat)alpha;
 - (void)edgeHandlePan:(UIPanGestureRecognizer *)g;
 - (void)edgeHandleHold:(UILongPressGestureRecognizer *)g;
 - (void)edgeHandleTapped:(UITapGestureRecognizer *)g;

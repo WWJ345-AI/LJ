@@ -156,6 +156,10 @@ void FMRememberOpenedApp(NSDictionary *app) {
     if(!key.length || [key isEqualToString:@"ui"] || [key isEqualToString:@"builtin/SideStore"]) return;
     // 始终记录最后活跃的应用标识，供“启动自动打开上次应用”功能使用
     SetPref(@"lastActiveAppKey",key);
+    // v1.3.7: 轮盘 MRU 同步——从抽屉/任务卡片等任何入口打开的应用也进
+    // wheelRecentKeys（此前只有轮盘自己激活才记，别处打开的永远进不了链，
+    // 「最新居中」对不上用户实际的打开顺序）。同样跳过 UI 与内置项。
+    FMRememberWheelApp(app);
     if(!BoolPref(@"recentAppsFirst",NO)) return;
     id stored=[HostDefaults() objectForKey:Pref(@"recentOpenedAppKeys")];
     NSArray *previous=[stored isKindOfClass:NSArray.class]?stored:@[];

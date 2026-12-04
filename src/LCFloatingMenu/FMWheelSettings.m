@@ -21,6 +21,8 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 @property(nonatomic,strong) NSMutableArray<UIImageView *> *chevrons;
 @property(nonatomic,strong) NSMutableArray<UIControl *> *headers;
 @property(nonatomic,assign) NSInteger openGroup;
+// v1.3.7: 把手样式实时预览——把手画在预览卡片里，滑杆拖动时按当前值重建。
+@property(nonatomic,strong) UIView *handlePreviewHost;
 @end
 
 @implementation FMWheelSettingsController
@@ -163,17 +165,43 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
     }
 }
 
-// 把手样式：凸出宽度/长度/透明度（v1.3.1 的三滑杆，从外观页整组搬入）。
+// 把手样式：v1.3.7 加实时预览卡片（真实把手同款画法），三滑杆拖动时
+// 预览当场变形/变透明（不等松手）；松手才写入偏好。凸出宽度/长度/透明度。
 - (void)addHandleRows:(UIStackView *)rows manager:(FMManager *)manager {
-    [self add:[self valueRow:manager title:@"凸出宽度" key:@"edgeHandleReach" min:14 max:34 def:22 tag:55
+    // 预览卡片：卡片当「屏幕」，把手按当前设置画在中间。拖滑杆时实时重建。
+    UIView *previewHost=[UIView new];
+    previewHost.translatesAutoresizingMaskIntoConstraints=NO;
+    [previewHost.heightAnchor constraintEqualToConstant:96].active=YES;
+    previewHost.backgroundColor=FMThemeColor(FMColorSurface);
+    previewHost.layer.cornerRadius=12;
+    previewHost.layer.masksToBounds=YES;
+    previewHost.clipsToBounds=YES;
+    self.handlePreviewHost=previewHost;
+    [self add:previewHost to:rows group:FMWheelGroupHandle];
+    [self add:[self handleRow:manager title:@"凸出宽度" key:@"edgeHandleReach" min:14 max:34 def:22 tag:55
                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}]
         to:rows group:FMWheelGroupHandle];
-    [self add:[self valueRow:manager title:@"长度" key:@"edgeHandleLength" min:40 max:120 def:56 tag:56
+    [self add:[self handleRow:manager title:@"长度" key:@"edgeHandleLength" min:40 max:120 def:56 tag:56
                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f 点",v];}]
         to:rows group:FMWheelGroupHandle];
-    [self add:[self valueRow:manager title:@"透明度" key:@"edgeHandleAlpha" min:0.20 max:1.00 def:0.50 tag:57
+    [self add:[self handleRow:manager title:@"透明度" key:@"edgeHandleAlpha" min:0.20 max:1.00 def:0.50 tag:57
                         format:^NSString *(CGFloat v){return [NSString stringWithFormat:@"%.0f%%",v*100];}]
         to:rows group:FMWheelGroupHandle];
+}
+
+// 预览刷新：按三个滑杆的当前显示值（拖动中未写入的值也生效）重建把手。
+// value 参数 -1 表示「没有实时值，读已存偏好」。
+- (void)refreshHandlePreviewWithTag:(NSInteger)tag value:(CGFloat)value {
+    UIView *host=self.handlePreviewHost;
+    if(!host) return;
+    FMManager *manager=[FMManager shared];
+    CGFloat reach=Clamp(FloatPref(@"edgeHandleReach",22),14,34);
+    CGFloat length=Clamp(FloatPref(@"edgeHandleLength",56),40,120);
+    CGFloat alpha=Clamp(FloatPref(@"edgeHandleAlpha",.5),.2,1);
+    if(tag==55) reach=Clamp(value,14,34);
+    else if(tag==56) length=Clamp(value,40,120);
+    else if(tag==57) alpha=Clamp(value,.2,1);
+    [manager buildEdgeHandlePreviewInView:host reach:reach length:length alpha:alpha];
 }
 
 // 停手自动淡化：开关 + 秒数 + 淡化透明度（三行整组搬入，不合行）。
@@ -256,13 +284,57 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
 // ---- row builders (thin wrappers over FMManager's, wrapped in a card)
 
 - (UIView *)valueRow:(FMManager *)manager title:(NSString *)title key:(NSString *)key
-                 min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag
-              format:(NSString *(^)(CGFloat))format {
+                  min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag
+               format:(NSString *(^)(CGFloat))format {
     UIStackView *s=[UIStackView new];
     s.axis=UILayoutConstraintAxisVertical;
     s.alignment=UIStackViewAlignmentFill;
     [manager settingValueSlider:s title:title key:key min:min max:max def:def tag:tag format:format];
     return s.arrangedSubviews.count?s.arrangedSubviews.lastObject:[UIView new];
+}
+
+// v1.3.7: 把手样式专用行——和 valueRow 同一底座（manager 的 settingValueSlider），
+// 但滑杆改成 continuous 且把拖动事件转给本页：拖动中实时刷新预览（值暂不写），
+// 松手调回 manager 的 valueSliderChanged: 落值（此时 tracking 已结束，走完整的
+// 取整 → 写偏好 → teardownEdgeHandle 路径，同轮盘滑杆的 release 模式）。
+- (UIView *)handleRow:(FMManager *)manager title:(NSString *)title key:(NSString *)key
+                  min:(CGFloat)min max:(CGFloat)max def:(CGFloat)def tag:(NSInteger)tag
+               format:(NSString *(^)(CGFloat))format {
+    UIView *row=[self valueRow:manager title:title key:key min:min max:max def:def tag:tag format:format];
+    // 从行里把滑杆翻出来（settingValueSlider 的结构：card → stack → row → slider）。
+    UISlider *slider=[self firstSliderInView:row];
+    if(slider) {
+        slider.continuous=YES;
+        [slider addTarget:self action:@selector(handleSliderChanged:) forControlEvents:UIControlEventValueChanged];
+        [slider addTarget:self action:@selector(handleSliderReleased:)
+          forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
+    }
+    return row;
+}
+
+// 拖动中：实时把当前值喂给预览（不写偏好——valueSliderChanged: 对 55/56/57 有
+// tracking 守卫，拖动中只刷标签）。
+- (void)handleSliderChanged:(UISlider *)slider {
+    if(slider.tag<55 || slider.tag>57) return;
+    [self refreshHandlePreviewWithTag:slider.tag value:slider.value];
+}
+
+// 松手：调回 manager 的落值路径（取整、写偏好、拆真实把手、记日志），
+// 再用落定值把预览定格。
+- (void)handleSliderReleased:(UISlider *)slider {
+    if(slider.tag<55 || slider.tag>57) return;
+    [[FMManager shared] valueSliderChanged:slider];
+    [self refreshHandlePreviewWithTag:slider.tag value:slider.value];
+}
+
+// 深度优先找行里的第一个 UISlider。
+- (UISlider *)firstSliderInView:(UIView *)view {
+    for(UIView *sub in view.subviews) {
+        if([sub isKindOfClass:UISlider.class]) return (UISlider *)sub;
+        UISlider *nested=[self firstSliderInView:sub];
+        if(nested) return nested;
+    }
+    return nil;
 }
 
 - (UIView *)wheelRow:(FMManager *)manager title:(NSString *)title key:(NSString *)key
@@ -327,6 +399,16 @@ typedef NS_ENUM(NSInteger, FMWheelGroup) {
             chevron.transform=open?CGAffineTransformMakeRotation(M_PI_2):CGAffineTransformIdentity;
             self.headers[index].accessibilityValue=open?@"已展开":@"已收起";
         }];
+        // v1.3.7: 把手分组展开后（布局完成）画预览——addHandleRows 时卡片宽度
+        // 还是零，画不了；这里等 stack 摆好再按已存偏好画一次。
+        if(self.openGroup==FMWheelGroupHandle) {
+            dispatch_async(dispatch_get_main_queue(),^{
+                UIView *host=self.handlePreviewHost;
+                if(!host || !host.superview) return;
+                [host layoutIfNeeded];
+                if(host.bounds.size.width>10) [self refreshHandlePreviewWithTag:0 value:0];
+            });
+        }
         if(animated) [self.view layoutIfNeeded];
     };
     if(!animated) { apply(); return; }

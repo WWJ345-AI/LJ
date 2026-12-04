@@ -136,6 +136,91 @@ static const CGFloat kEdgeHandleHitHeight = 120.0;
     [self edgeHandleBuildVisualInView:hit left:left];
 }
 
+// v1.3.7: 把手样式实时预览——和 edgeHandleBuildVisualInView:left: 同一套画法
+// （边缘光、缺口轮廓蒙版、玻璃、胶囊渐变、主题色投影、描边），但三个规格
+// 用传入值：轮盘设置页「把手样式」的滑杆拖动时按当前值重建，拖到哪画到哪。
+// 贴边方向跟真实把手一致（读 railLeft 预设），墙在预览卡片的对应侧。
+- (void)buildEdgeHandlePreviewInView:(UIView *)host reach:(CGFloat)reach length:(CGFloat)length alpha:(CGFloat)alpha {
+    if(!host) return;
+    for(UIView *sub in [host.subviews copy]) [sub removeFromSuperview];
+    FMHandleMetrics m=FMHandleMetricsFor(Clamp(reach,14,34),
+                                         Clamp(length,40,120),
+                                         FMOrbStyleValue(@"orbSoftness"),
+                                         FMOrbHandleIsCapsule(),
+                                         FMOrbStyleValue(@"orbCapsuleCorner"));
+    CGSize size=FMHandleFrameSize(m);
+    if(size.width<=0 || size.height<=0 || host.bounds.size.height<=0) return;
+    CGFloat a=Clamp(alpha,.2,1);
+    BOOL left=[self edgeHandleLeft];
+    // 居中摆、两侧留边距（预览卡片当「屏幕」，宽度不够时整体等比缩小）。
+    CGFloat margin=MAX(6,size.width*.35);
+    CGFloat maxW=host.bounds.size.width-margin*2;
+    CGFloat scale=MIN(1,maxW/MAX(size.width,1));
+    CGFloat w=size.width*scale,h=size.height*scale;
+    CGRect f=CGRectMake(host.bounds.size.width*.5-w*.5,
+                        host.bounds.size.height*.5-h*.5,w,h);
+    UIView *body=[[UIView alloc] initWithFrame:f];
+    body.userInteractionEnabled=NO;
+    body.tag=9401;
+    // 投影（微珠同款主题色）。
+    body.layer.shadowColor=FMAccent().CGColor;
+    body.layer.shadowOpacity=.24;
+    body.layer.shadowRadius=6;
+    body.layer.shadowOffset=CGSizeMake(0,1);
+    [host addSubview:body];
+    // 缺口轮廓：基础路径贴右墙（参数 left=0/top=0，框架=自身尺寸），贴左墙时水平镜像。
+    UIBezierPath *outline=FMNotchFamilyPath(FMHandleNotchParams(m,scale,0,0));
+    if(left) [outline applyTransform:CGAffineTransformMake(-1,0,0,1,w,0)];
+    // 边缘光垫底。
+    FMAddOrbBackdrop(body,left);
+    // 玻璃 + 轮廓蒙版 + 描边（真实把手同款结构）。
+    UIView *glass=[self glass:body.bounds radius:body.bounds.size.width*.5 strong:NO];
+    glass.tag=9402;
+    glass.userInteractionEnabled=NO;
+    CAShapeLayer *clip=[CAShapeLayer layer];
+    clip.frame=body.bounds;
+    clip.path=outline.CGPath;
+    glass.layer.cornerRadius=0;
+    glass.layer.borderWidth=0;
+    glass.layer.mask=clip;
+    body.layer.shadowPath=outline.CGPath;
+    CAShapeLayer *rim=[CAShapeLayer layer];
+    rim.frame=body.bounds;
+    rim.path=outline.CGPath;
+    rim.fillColor=UIColor.clearColor.CGColor;
+    rim.strokeColor=[(FMMenuDark()?UIColor.blackColor:UIColor.whiteColor) colorWithAlphaComponent:
+                     (FMMenuDark()?.42:.32)].CGColor;
+    rim.lineWidth=.7;
+    [glass.layer addSublayer:rim];
+    // 表面高光 + 胶囊主体（浓度系数 = 透明度滑杆值）。
+    CAGradientLayer *surface=[CAGradientLayer layer];
+    surface.frame=glass.bounds;
+    surface.colors=@[(id)[UIColor.whiteColor colorWithAlphaComponent:.08*a].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.02*a].CGColor,
+                     (id)[UIColor.whiteColor colorWithAlphaComponent:.10*a].CGColor];
+    surface.locations=@[@0,@.48,@1];
+    surface.startPoint=CGPointMake(0,0);surface.endPoint=CGPointMake(1,1);
+    [glass.layer addSublayer:surface];
+    CAGradientLayer *capsule=[CAGradientLayer layer];
+    capsule.frame=CGRectMake(0,0,m.reach*scale,body.bounds.size.height);
+    capsule.colors=FMMenuDark()?@[(id)[UIColor.whiteColor colorWithAlphaComponent:.24*a].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.09*a].CGColor,
+                                  (id)[UIColor.whiteColor colorWithAlphaComponent:.18*a].CGColor]:
+                                 @[(id)[UIColor.blackColor colorWithAlphaComponent:.16*a].CGColor,
+                                   (id)[UIColor.blackColor colorWithAlphaComponent:.07*a].CGColor,
+                                   (id)[UIColor.blackColor colorWithAlphaComponent:.12*a].CGColor];
+    capsule.locations=@[@0,@.52,@1];
+    capsule.startPoint=CGPointMake(left?1:0,0);capsule.endPoint=CGPointMake(left?0:1,1);
+    capsule.cornerCurve=kCACornerCurveCircular;
+    CGFloat radius=m.reach*.5*FMOrbStyleValue(@"orbCapsuleCorner")*scale;
+    CAShapeLayer *pillMask=[CAShapeLayer layer];
+    pillMask.frame=capsule.bounds;
+    pillMask.path=[UIBezierPath bezierPathWithRoundedRect:capsule.bounds cornerRadius:radius].CGPath;
+    capsule.mask=pillMask;
+    [glass.layer addSublayer:capsule];
+    [body addSubview:glass];
+}
+
 // ---- 绘制。幂等：尺寸没变就什么都不动（draw 在转屏、关设置、多任务变动时都来一遍）。
 
 - (void)drawEdgeHandle {
