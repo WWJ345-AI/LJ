@@ -44,8 +44,8 @@ static const CGFloat kWheelOuterAngleShrink = .88;
 // 等宽间隙（kWheelRunDotPadding 比例），不再斜着压出角外（1.3.9 的公式
 // 右缘超出约 3 点、顶缘缩进 1.5 点，观感"偏、不圆滑"就是这个）。
 // 尺寸再小一档：比例 0.22 → 0.20，白环 1.5 → 1.2（跟着变精致）。
-static const CGFloat kWheelRunDotRatio = .20;
-static const CGFloat kWheelRunDotMin = 5.0;
+static const CGFloat kWheelRunDotRatio = .17;
+static const CGFloat kWheelRunDotMin = 4.5;
 static const CGFloat kWheelRunDotRing = 1.2;
 // v1.3.10: 绿点（含白环整体）与图标右上角两条边的等宽间隙，按图标大小
 // 比例取值：间隙 = 图标尺寸 × 4%。40 点图标即约 1.6 点，最小 1 点。
