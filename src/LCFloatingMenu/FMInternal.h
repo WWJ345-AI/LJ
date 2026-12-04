@@ -402,6 +402,7 @@
 - (void)openWheelSettings;
 // v1.3.4: settingReachRow/SpanRow/BulgeRow/IconSizeRow/ArcGapRow 五个包装方法
 // 声明已随实现删除（FMWheelSettings 直接用 settingWheelLiveSlider）。
+- (NSString *)wheelBulgeText:(CGFloat)value;
 - (NSDictionary *)wheelShapeValues;
 // v1.3.1: 切换手势三选一（0 系统 LC / 1 微珠 / 2 侧滑轮盘），替换旧「多任务切换模式」。
 - (NSInteger)switchGestureIndex;
